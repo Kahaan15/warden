@@ -138,6 +138,12 @@ class Orchestrator:
         if self._current_state != IncidentState.INVESTIGATING:
             raise ValueError("Can only propose fix in INVESTIGATING state.")
 
+        # Validate that the proposed tool exists and is a WRITE tool (§10.1)
+        tool = self.registry.get(tool_name)
+        from app.tools.base import ToolKind
+        if tool.spec.kind != ToolKind.WRITE:
+            raise ValueError(f"Proposed fix tool '{tool_name}' must be a WRITE tool.")
+
         reason = (
             f"Proposed fix: {tool_name} with params={params}. "
             f"Blast radius: {blast_radius}. Rationale: {rationale}"

@@ -122,6 +122,7 @@ async def transition_incident(
     from_state = IncidentState(incident.state)
 
     # Validate transition path against graph
+    to_state = IncidentState(to_state)
     allowed_states = TRANSITIONS.get(from_state, set())
     if to_state not in allowed_states:
         raise IllegalStateTransitionError(incident_id, from_state, to_state)

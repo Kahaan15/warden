@@ -147,7 +147,10 @@ async def main() -> None:
             )
 
     await dispose_engine()
-    print("\n[SUCCESS] Week 3 milestone complete: incident survived process restart and reached RESOLVED.")
+    print(
+        "\n[SUCCESS] Week 3 milestone complete: "
+        "incident survived process restart and reached RESOLVED."
+    )
 
 
 if __name__ == "__main__":
