@@ -1,0 +1,82 @@
+import os
+import sys
+import psycopg2
+import redis
+from fastapi import FastAPI, Response, status
+
+app = FastAPI(title="Target Backend API")
+
+# Memory leak simulation list
+LEAK_LIST = []
+
+# Fetch configuration from environment variables
+POSTGRES_HOST = os.getenv("POSTGRES_HOST", "target_postgres")
+POSTGRES_USER = os.getenv("POSTGRES_USER", "target")
+POSTGRES_PASSWORD = os.getenv("POSTGRES_PASSWORD", "target_dev_password")
+POSTGRES_DB = os.getenv("POSTGRES_DB", "targetdb")
+REDIS_HOST = os.getenv("REDIS_HOST", "target_redis")
+
+@app.get("/health")
+def health_check(response: Response):
+    """Checks Postgres and Redis connectivity. Returns 503 if down."""
+    checks = {}
+    
+    # Check Postgres
+    try:
+        conn = psycopg2.connect(
+            host=POSTGRES_HOST,
+            user=POSTGRES_USER,
+            password=POSTGRES_PASSWORD,
+            dbname=POSTGRES_DB,
+            connect_timeout=2
+        )
+        with conn.cursor() as cursor:
+            cursor.execute("SELECT 1")
+        conn.close()
+        checks["postgres"] = True
+    except Exception as e:
+        checks["postgres"] = False
+        print(f"Postgres health check failed: {e}", file=sys.stderr)
+
+    # Check Redis
+    try:
+        r = redis.Redis(host=REDIS_HOST, socket_timeout=2)
+        r.ping()
+        checks["redis"] = True
+    except Exception as e:
+        checks["redis"] = False
+        print(f"Redis health check failed: {e}", file=sys.stderr)
+
+    all_ok = all(checks.values())
+    if not all_ok:
+        response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+        return {"status": "unhealthy", "checks": checks}
+
+    return {"status": "healthy", "checks": checks}
+
+@app.get("/api/data")
+def get_data():
+    """Performs a simple query against Postgres."""
+    try:
+        conn = psycopg2.connect(
+            host=POSTGRES_HOST,
+            user=POSTGRES_USER,
+            password=POSTGRES_PASSWORD,
+            dbname=POSTGRES_DB,
+            connect_timeout=2
+        )
+        with conn.cursor() as cursor:
+            # We can create a simple table if it doesn't exist, or just query SELECT 1
+            cursor.execute("SELECT * FROM information_schema.tables LIMIT 1")
+            res = cursor.fetchall()
+        conn.close()
+        return {"status": "ok", "db_result": str(res)}
+    except Exception as e:
+        return {"status": "error", "message": str(e)}
+
+@app.get("/api/export")
+def memory_leak():
+    """Simulates a memory leak to trigger container OOM kill."""
+    # Append 10MB of data to global list
+    LEAK_LIST.append("X" * (10 * 1024 * 1024))
+    return {"message": "Export completed", "current_leak_size_mb": len(LEAK_LIST) * 10}

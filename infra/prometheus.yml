@@ -1,0 +1,8 @@
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  - job_name: "warden"
+    metrics_path: "/healthz"      # Week 1: just probe liveness; Week 10: switch to /metrics
+    static_configs:
+      - targets: ["warden:8000"]

@@ -1,0 +1,38 @@
+# ── Secrets ──
+.env
+
+# ── Python ──
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.venv/
+venv/
+
+# ── IDE ──
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# ── Type checking / linting caches ──
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+
+# ── Coverage ──
+htmlcov/
+.coverage
+.coverage.*
+
+# ── SQLite database (runtime state, never committed) ──
+*.db
+*.db-shm
+*.db-wal
+data/
+
+# ── OS ──
+.DS_Store
+Thumbs.db

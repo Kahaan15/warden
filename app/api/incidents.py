@@ -1,0 +1,192 @@
+"""Incident endpoints — Week 3 deliverable.
+
+POST /incidents, GET /incidents/{id}, GET /incidents, etc. (§7.1)
+"""
+
+from __future__ import annotations
+
+import typing
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from pydantic import BaseModel, Field
+
+from app.db import crud
+from app.db.session import get_session
+from app.orchestrator.orchestrator import Orchestrator
+
+if typing.TYPE_CHECKING:
+    from sqlalchemy.ext.asyncio import AsyncSession
+
+router = APIRouter()
+
+
+# ── Pydantic Request / Response Schemas ──────────────────────
+
+
+class CreateIncidentRequest(BaseModel):
+    """Payload to start a new incident investigation."""
+
+    goal: str = Field(..., description="The objective or failure symptom to investigate.")
+    context: dict[str, typing.Any] | None = Field(
+        None, description="Optional diagnostic context (e.g. service_hint)."
+    )
+
+
+class IncidentResponse(BaseModel):
+    """Basic incident details."""
+
+    incident_id: str
+    state: str
+    goal: str
+    created_at: str
+    updated_at: str
+    resolved_at: str | None
+
+
+class StateTransitionResponse(BaseModel):
+    """Audit record of a state transition."""
+
+    from_state: str | None
+    to_state: str
+    reason: str | None
+    transitioned_at: str
+
+
+class ToolCallResponse(BaseModel):
+    """Audit record of a tool call."""
+
+    id: str
+    tool_name: str
+    kind: str
+    success: bool
+    duration_ms: int | None
+    started_at: str
+
+
+class IncidentDetailResponse(IncidentResponse):
+    """Detailed incident representation, including complete audit trails."""
+
+    state_history: list[StateTransitionResponse]
+    tool_calls: list[ToolCallResponse]
+
+
+# ── Handlers ─────────────────────────────────────────────────
+
+
+@router.post(
+    "/",
+    response_model=IncidentResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Start an SRE investigation",
+)
+async def create_incident(
+    payload: CreateIncidentRequest,
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+) -> IncidentResponse:
+    """Create a new incident, starting the SRE investigation in RECEIVED state."""
+    registry = request.app.state.registry
+    orchestrator = Orchestrator(session, registry)
+
+    incident_id = await orchestrator.create_investigation(
+        goal=payload.goal,
+        context=payload.context,
+    )
+
+    incident = await crud.get_incident(session, incident_id)
+    if incident is None:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to retrieve created incident.",
+        )
+
+    return IncidentResponse(
+        incident_id=incident.id,
+        state=incident.state,
+        goal=incident.goal,
+        created_at=incident.created_at,
+        updated_at=incident.updated_at,
+        resolved_at=incident.resolved_at,
+    )
+
+
+@router.get(
+    "/{incident_id}",
+    response_model=IncidentDetailResponse,
+    summary="Retrieve incident detail",
+)
+async def get_incident(
+    incident_id: str,
+    session: AsyncSession = Depends(get_session),
+) -> IncidentDetailResponse:
+    """Get the complete details of an incident, including history and tool logs."""
+    incident = await crud.get_incident(session, incident_id)
+    if incident is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Incident '{incident_id}' not found.",
+        )
+
+    state_history = await crud.get_state_history(session, incident_id)
+    tool_calls = await crud.get_tool_call_history(session, incident_id)
+
+    return IncidentDetailResponse(
+        incident_id=incident.id,
+        state=incident.state,
+        goal=incident.goal,
+        created_at=incident.created_at,
+        updated_at=incident.updated_at,
+        resolved_at=incident.resolved_at,
+        state_history=[
+            StateTransitionResponse(
+                from_state=st.from_state,
+                to_state=st.to_state,
+                reason=st.reason,
+                transitioned_at=st.transitioned_at,
+            )
+            for st in state_history
+        ],
+        tool_calls=[
+            ToolCallResponse(
+                id=tc.id,
+                tool_name=tc.tool_name,
+                kind=tc.kind,
+                success=bool(tc.success),
+                duration_ms=tc.duration_ms,
+                started_at=tc.started_at,
+            )
+            for tc in tool_calls
+        ],
+    )
+
+
+@router.get(
+    "/",
+    response_model=list[IncidentResponse],
+    summary="List SRE incidents",
+)
+async def list_incidents(
+    state: str | None = Query(None, description="Filter incidents by their state."),
+    limit: int = Query(20, ge=1, le=100, description="Max number of results."),
+    offset: int = Query(0, ge=0, description="Pagination offset."),
+    session: AsyncSession = Depends(get_session),
+) -> list[IncidentResponse]:
+    """List SRE incidents, optionally filtered by state."""
+    incidents = await crud.list_incidents(
+        session,
+        state_filter=state,
+        limit=limit,
+        offset=offset,
+    )
+
+    return [
+        IncidentResponse(
+            incident_id=inc.id,
+            state=inc.state,
+            goal=inc.goal,
+            created_at=inc.created_at,
+            updated_at=inc.updated_at,
+            resolved_at=inc.resolved_at,
+        )
+        for inc in incidents
+    ]

@@ -1,0 +1,58 @@
+version: '3.8'
+
+services:
+  target_backend-api:
+    build: 
+      context: ./target/backend-api
+    container_name: target_backend-api
+    ports:
+      - "8080:8080"
+    environment:
+      - POSTGRES_HOST=target_postgres
+      - REDIS_HOST=target_redis
+    depends_on:
+      target_postgres:
+        condition: service_healthy
+      target_redis:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 256M          # Tight limit for OOM-kill scenario
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 5s
+      timeout: 2s
+      retries: 3
+
+  target_worker:
+    build:
+      context: ./target/worker
+    container_name: target_worker
+    environment:
+      - REDIS_HOST=target_redis
+    depends_on:
+      target_redis:
+        condition: service_healthy
+
+  target_postgres:
+    image: postgres:16-alpine
+    container_name: target_postgres
+    environment:
+      POSTGRES_DB: targetdb
+      POSTGRES_USER: target
+      POSTGRES_PASSWORD: target_dev_password
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U target -d targetdb"]
+      interval: 5s
+      timeout: 2s
+      retries: 5
+
+  target_redis:
+    image: redis:7-alpine
+    container_name: target_redis
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 2s
+      retries: 5
