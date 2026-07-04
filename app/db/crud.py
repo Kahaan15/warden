@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import Incident, StateTransition, ToolCall
+from app.db.models import Hypothesis, Incident, StateTransition, ToolCall
 
 
 def generate_incident_id() -> str:
@@ -138,6 +138,68 @@ async def get_tool_call_history(
         select(ToolCall)
         .where(ToolCall.incident_id == incident_id)
         .order_by(ToolCall.started_at.asc())
+    )
+    result = await session.execute(stmt)
+    return result.scalars().all()
+
+
+async def create_hypothesis(
+    session: AsyncSession,
+    incident_id: str,
+    summary: str,
+    confidence: float,
+    supporting_evidence: list[str] | None = None,
+    contradicting_evidence: list[str] | None = None,
+) -> Hypothesis:
+    """Persist a Planner-generated hypothesis to the audit trail.
+
+    Args:
+        session: Async database session.
+        incident_id: The parent incident ID.
+        summary: One-sentence root-cause hypothesis.
+        confidence: Confidence score (0.0-1.0).
+        supporting_evidence: List of tool_call_ids supporting this.
+        contradicting_evidence: List of tool_call_ids contradicting this.
+
+    Returns:
+        The created Hypothesis ORM object.
+    """
+    import json
+    now_str = datetime.now(UTC).isoformat()
+
+    hypothesis = Hypothesis(
+        incident_id=incident_id,
+        summary=summary,
+        confidence=confidence,
+        supporting_evidence_json=(
+            json.dumps(supporting_evidence) if supporting_evidence else None
+        ),
+        contradicting_evidence_json=(
+            json.dumps(contradicting_evidence) if contradicting_evidence else None
+        ),
+        created_at=now_str,
+    )
+    session.add(hypothesis)
+    return hypothesis
+
+
+async def get_hypothesis_history(
+    session: AsyncSession,
+    incident_id: str,
+) -> typing.Sequence[Hypothesis]:
+    """Retrieve all hypotheses for an incident, ordered chronologically.
+
+    Args:
+        session: Async database session.
+        incident_id: The incident identifier.
+
+    Returns:
+        A list of Hypothesis objects.
+    """
+    stmt = (
+        select(Hypothesis)
+        .where(Hypothesis.incident_id == incident_id)
+        .order_by(Hypothesis.created_at.asc())
     )
     result = await session.execute(stmt)
     return result.scalars().all()

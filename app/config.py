@@ -46,6 +46,14 @@ class WardenSettings(BaseSettings):
     # ── Auth (§17.2) ─────────────────────────────────────────
     api_token: str = "changeme-in-production"
 
+    # ── LLM (Week 4+ — used by agent layer) ──────────────────
+    llm_model: str = "ollama:qwen2.5:7b"
+    llm_base_url: str = "http://localhost:11434/v1"
+    llm_timeout: int = Field(default=120, ge=10, le=600)
+    max_investigation_steps: int = Field(default=15, ge=3, le=50)
+    confidence_threshold: float = Field(default=0.7, ge=0.0, le=1.0)
+    escalation_threshold: float = Field(default=0.4, ge=0.0, le=1.0)
+
     @property
     def docker_base_url(self) -> str:
         """Returns the base URL for Docker connection, dynamically detecting OS."""

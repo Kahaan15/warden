@@ -266,3 +266,152 @@ class Orchestrator:
             reason=f"Escalated: {reason}",
         )
         self._current_state = IncidentState.ESCALATED
+
+    async def investigate(
+        self,
+        goal: str,
+        context: dict[str, typing.Any] | None = None,
+        memory_context: str | None = None,
+    ) -> IncidentState:
+        """Run the full autonomous investigation loop.
+
+        This is the main Week 4 entry point. Creates an incident,
+        transitions to INVESTIGATING, then loops:
+            Planner → Executor → observe → Planner (refine) → ...
+        until the Planner proposes a fix, escalates, or the step limit is hit.
+
+        Args:
+            goal: The user's stated problem.
+            context: Optional caller-supplied context.
+            memory_context: Optional formatted past incident memory.
+
+        Returns:
+            The final IncidentState after the investigation loop.
+        """
+        from app.agents.planner.planner import PlannerAgent
+        from app.config import get_settings
+
+        settings = get_settings()
+
+        # 1. Create incident and transition to INVESTIGATING
+        incident_id = await self.create_investigation(goal, context)
+        await self.start_investigation()
+
+        # 2. Initialize the Planner agent
+        planner = PlannerAgent(
+            model=settings.llm_model,
+            registry=self.registry,
+            base_url=settings.llm_base_url,
+            timeout=settings.llm_timeout,
+        )
+
+        # 3. Get the initial plan
+        planner_response, message_history = await planner.create_initial_plan(
+            goal=goal,
+            context=context,
+            memory_context=memory_context,
+        )
+
+        step_count = 0
+
+        # 4. Investigation loop
+        while step_count < settings.max_investigation_steps:
+
+            # Handle escalation
+            if planner_response.action == "escalate":
+                reason = planner_response.escalation_reason or "Plan exhausted"
+                await self.escalate(reason)
+                return self._current_state  # type: ignore[return-value]
+
+            # Handle fix proposal
+            if planner_response.action == "propose_fix" and planner_response.proposed_fix:
+                fix = planner_response.proposed_fix
+
+                # Persist the final hypothesis
+                await crud.create_hypothesis(
+                    self.session,
+                    incident_id,
+                    summary=fix.hypothesis.summary,
+                    confidence=fix.hypothesis.confidence,
+                    supporting_evidence=fix.hypothesis.supporting_evidence,
+                    contradicting_evidence=fix.hypothesis.contradicting_evidence,
+                )
+
+                # Propose the fix (transitions to AWAITING_APPROVAL)
+                await self.propose_fix(
+                    tool_name=fix.tool_name,
+                    params=fix.params,
+                    blast_radius=fix.blast_radius,
+                    rationale=fix.rationale,
+                )
+                return self._current_state  # type: ignore[return-value]
+
+            # Handle investigation steps
+            if planner_response.action == "investigate" and planner_response.investigation_plan:
+                plan = planner_response.investigation_plan
+
+                # Persist the hypothesis snapshot
+                await crud.create_hypothesis(
+                    self.session,
+                    incident_id,
+                    summary=plan.hypothesis.summary,
+                    confidence=plan.hypothesis.confidence,
+                    supporting_evidence=plan.hypothesis.supporting_evidence,
+                    contradicting_evidence=plan.hypothesis.contradicting_evidence,
+                )
+
+                # Execute each step in the plan
+                for step in plan.next_steps:
+                    if step_count >= settings.max_investigation_steps:
+                        break
+
+                    step_count += 1
+
+                    try:
+                        result = await self.run_tool(step.tool_name, step.params)
+                    except Exception as e:
+                        logger.warning(
+                            "orchestrator.tool_step_failed",
+                            tool=step.tool_name,
+                            error=str(e),
+                        )
+                        # Feed the error back to the Planner as an observation
+                        result_data = {"error": str(e)}
+                        planner_response, message_history = await planner.refine(
+                            tool_name=step.tool_name,
+                            tool_call_id=f"tc_error_{step_count}",
+                            params=step.params,
+                            result_data=result_data,
+                            success=False,
+                            message_history=message_history,
+                        )
+                        continue
+
+                    # Get the last tool_call_id from the executor's audit log
+                    tool_calls = await crud.get_tool_call_history(
+                        self.session, incident_id
+                    )
+                    last_tc_id = tool_calls[-1].id if tool_calls else f"tc_{step_count}"
+
+                    # Feed observation back to the Planner
+                    planner_response, message_history = await planner.refine(
+                        tool_name=step.tool_name,
+                        tool_call_id=last_tc_id,
+                        params=step.params,
+                        result_data=result.data,
+                        success=result.success,
+                        message_history=message_history,
+                    )
+
+                    # Check if the Planner changed its action mid-plan
+                    if planner_response.action != "investigate":
+                        break
+
+        # Step limit exceeded — escalate
+        if self._current_state == IncidentState.INVESTIGATING:
+            await self.escalate(
+                f"Investigation step limit ({settings.max_investigation_steps}) "
+                f"exceeded without reaching sufficient confidence."
+            )
+
+        return self._current_state  # type: ignore[return-value]

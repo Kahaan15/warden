@@ -63,6 +63,16 @@ class ToolCallResponse(BaseModel):
     started_at: str
 
 
+class HypothesisResponse(BaseModel):
+    """Response schema for a persisted hypothesis."""
+
+    summary: str
+    confidence: float
+    supporting_evidence_json: str | None = None
+    contradicting_evidence_json: str | None = None
+    created_at: str
+
+
 class IncidentDetailResponse(IncidentResponse):
     """Detailed incident representation, including complete audit trails."""
 
@@ -189,4 +199,33 @@ async def list_incidents(
             resolved_at=inc.resolved_at,
         )
         for inc in incidents
+    ]
+
+
+@router.get(
+    "/{incident_id}/hypotheses",
+    response_model=list[HypothesisResponse],
+    summary="Get incident hypothesis evolution",
+)
+async def get_incident_hypotheses(
+    incident_id: str,
+    session: AsyncSession = Depends(get_session),
+) -> list[HypothesisResponse]:
+    """Retrieve the full hypothesis evolution for an incident."""
+    incident = await crud.get_incident(session, incident_id)
+    if not incident:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Incident '{incident_id}' not found.",
+        )
+    hypotheses = await crud.get_hypothesis_history(session, incident_id)
+    return [
+        HypothesisResponse(
+            summary=h.summary,
+            confidence=h.confidence,
+            supporting_evidence_json=h.supporting_evidence_json,
+            contradicting_evidence_json=h.contradicting_evidence_json,
+            created_at=h.created_at,
+        )
+        for h in hypotheses
     ]
