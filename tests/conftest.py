@@ -47,8 +47,8 @@ async def test_engine(test_settings: WardenSettings) -> AsyncGenerator[AsyncEngi
     get_settings.cache_clear()
     import app.config as config_module
     import app.main as main_module
-    config_module.get_settings = override_settings  # type: ignore[assignment]
-    main_module.get_settings = override_settings  # type: ignore[assignment]
+    setattr(config_module, "get_settings", override_settings)
+    setattr(main_module, "get_settings", override_settings)
 
     # Initialize the engine in the session module
     engine = await session_module.init_engine(test_settings.db_path)
@@ -63,8 +63,8 @@ async def test_engine(test_settings: WardenSettings) -> AsyncGenerator[AsyncEngi
     await session_module.dispose_engine()
 
     # Restore settings function
-    config_module.get_settings = old_get_settings
-    main_module.get_settings = old_get_settings
+    setattr(config_module, "get_settings", old_get_settings)
+    setattr(main_module, "get_settings", old_get_settings)
     get_settings.cache_clear()
 
 @pytest.fixture

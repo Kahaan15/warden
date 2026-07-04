@@ -98,3 +98,8 @@ def test_create_registry_factory() -> None:
     assert restart_container is not None
     assert restart_container.spec.kind == ToolKind.WRITE
     assert restart_container.spec.requires_approval is True
+
+    restart_service = registry.get("restart_service")
+    assert restart_service is not None
+    assert restart_service.spec.kind == ToolKind.WRITE
+    assert restart_service.spec.requires_approval is True

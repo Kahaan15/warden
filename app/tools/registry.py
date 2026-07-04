@@ -58,6 +58,7 @@ def create_registry(docker_client: DockerClientWrapper) -> ToolRegistry:
     from app.tools.write.git_pull import GitPullTool
     from app.tools.write.prune import DockerPruneTool
     from app.tools.write.restart import RestartContainerTool
+    from app.tools.write.restart_service import RestartServiceTool
 
     registry = ToolRegistry()
 
@@ -71,6 +72,7 @@ def create_registry(docker_client: DockerClientWrapper) -> ToolRegistry:
 
     # Write tools (stubs for Week 2)
     registry.register(RestartContainerTool(docker_client))
+    registry.register(RestartServiceTool(docker_client))
     registry.register(DockerPruneTool(docker_client))
     registry.register(GitPullTool())
 
