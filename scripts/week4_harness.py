@@ -26,12 +26,9 @@ from app.tools.registry import create_registry
 async def run_harness() -> None:
     # 1. Initialize DB and configuration
     settings = get_settings()
-    # Use an in-memory SQLite database for the harness run
-    settings.db_path = settings.db_path.parent / "week4_harness.db"
-    if settings.db_path.exists():
-        settings.db_path.unlink()
-
-    await init_engine(settings.db_path)
+    # Use a unique temporary SQLite database for the harness run
+    import uuid
+    settings.db_path = settings.db_path.parent / f"week4_harness_{uuid.uuid4().hex[:8]}.db"
 
     # Run migrations/create tables
     from app.db.models import Base
@@ -158,8 +155,11 @@ async def run_harness() -> None:
     await dispose_engine()
 
     # Clean up DB
-    if settings.db_path.exists():
-        settings.db_path.unlink()
+    try:
+        if settings.db_path.exists():
+            settings.db_path.unlink()
+    except Exception:
+        pass
 
 
 if __name__ == "__main__":
