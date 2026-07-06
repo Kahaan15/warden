@@ -22,6 +22,10 @@ async def read_response(stdout: asyncio.StreamReader) -> dict:
 async def run_mcp_harness() -> None:
     print("[INFO] Starting Warden MCP Server Subprocess E2E Stdio verification...")
 
+    import os
+    env = os.environ.copy()
+    env["WARDEN_MOCK_AGENT"] = "true"
+
     # Spawn server process
     proc = await asyncio.create_subprocess_exec(
         sys.executable,
@@ -29,6 +33,7 @@ async def run_mcp_harness() -> None:
         "app.mcp.server",
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
+        env=env,
     )
 
     assert proc.stdin is not None

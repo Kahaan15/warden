@@ -248,6 +248,63 @@ async def run_server() -> None:
 
     logger.info("mcp.starting_server", app="warden")
 
+    import os
+    if os.getenv("WARDEN_MOCK_AGENT") == "true":
+        from unittest.mock import MagicMock
+
+        import pydantic_ai
+
+        from app.agents.planner.schemas import PlannerResponse
+        from app.agents.reporter.schemas import ReporterResponse, ReporterSummary
+        from app.agents.verifier.schemas import VerificationOutcome, VerifierResponse
+
+        async def mock_agent_run(self, *args, **kwargs):
+            result_type = getattr(self, "result_type", None)
+            mock_result = MagicMock()
+            if result_type == PlannerResponse:
+                mock_result.output = PlannerResponse(
+                    action="propose_fix",
+                    proposed_fix={
+                        "tool_name": "restart_container",
+                        "params": {"container_name": "target_backend-api"},
+                        "blast_radius": "single restart",
+                        "rationale": "Symptom resolution test",
+                        "expected_outcome": "Container starts accepting HTTP requests",
+                        "hypothesis": {
+                            "summary": "Target backend container crashed",
+                            "confidence": 0.9,
+                            "supporting_evidence": [],
+                            "contradicting_evidence": [],
+                        },
+                    },
+                )
+            elif result_type == VerifierResponse:
+                mock_result.output = VerifierResponse(
+                    action="complete",
+                    outcome=VerificationOutcome(
+                        passed=True,
+                        evidence=["Service is healthy"],
+                        explanation="Incident resolved",
+                    ),
+                )
+            elif result_type == ReporterResponse:
+                mock_result.output = ReporterResponse(
+                    markdown="# Outage report",
+                    json_summary=ReporterSummary(
+                        incident_id="inc_mcp_test",
+                        goal="Fix container crash",
+                        final_state="RESOLVED",
+                        root_cause="Target backend container crashed",
+                        fix_applied="restart_container",
+                        verification_passed=True,
+                        evidence_citations=[],
+                        duration_ms=1000,
+                    ),
+                )
+            return mock_result
+
+        pydantic_ai.Agent.run = mock_agent_run
+
     # 2. Init resources
     _engine = await init_engine(settings.db_path)
     _docker_client = DockerClientWrapper(
