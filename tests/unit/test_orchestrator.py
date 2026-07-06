@@ -83,7 +83,7 @@ async def test_full_happy_path(
     assert result.success is True
 
     # propose fix
-    await orchestrator.propose_fix(
+    token = await orchestrator.propose_fix(
         tool_name="dummy_write",
         params={},
         blast_radius="minor",
@@ -92,11 +92,11 @@ async def test_full_happy_path(
     assert orchestrator.current_state == IncidentState.AWAITING_APPROVAL  # type: ignore[comparison-overlap]
 
     # approve fix
-    await orchestrator.approve()
+    await orchestrator.approve(token)
     assert orchestrator.current_state == IncidentState.EXECUTING_FIX
 
     # execute write tool
-    result_write = await orchestrator.execute_fix("dummy_write", {})
+    result_write = await orchestrator.execute_fix("dummy_write", {}, approval_token=token)
     assert result_write.success is True
     assert orchestrator.current_state == IncidentState.VERIFYING
 
@@ -112,9 +112,9 @@ async def test_verification_failure_loops_back(
     orchestrator = Orchestrator(test_session, test_registry)
     await orchestrator.create_investigation("faulty fix")
     await orchestrator.start_investigation()
-    await orchestrator.propose_fix("dummy_write", {}, "minor", "test")
-    await orchestrator.approve()
-    await orchestrator.execute_fix("dummy_write", {})
+    token = await orchestrator.propose_fix("dummy_write", {}, "minor", "test")
+    await orchestrator.approve(token)
+    await orchestrator.execute_fix("dummy_write", {}, approval_token=token)
 
     # verify failed
     await orchestrator.verify(passed=False, evidence=["checks failed"])
@@ -128,10 +128,10 @@ async def test_reject_closes_incident(
     orchestrator = Orchestrator(test_session, test_registry)
     await orchestrator.create_investigation("rejection test")
     await orchestrator.start_investigation()
-    await orchestrator.propose_fix("dummy_write", {}, "minor", "test")
+    token = await orchestrator.propose_fix("dummy_write", {}, "minor", "test")
 
     # reject
-    await orchestrator.reject()
+    await orchestrator.reject(token)
     assert orchestrator.current_state == IncidentState.CLOSED_NO_ACTION
 
 
@@ -184,4 +184,4 @@ async def test_invalid_method_call_for_state(
 
     # Can't approve a RECEIVED incident (must be AWAITING_APPROVAL)
     with pytest.raises(ValueError, match=r"Incident is not awaiting approval\."):
-        await orchestrator.approve()
+        await orchestrator.approve("apr_some_fake_token")

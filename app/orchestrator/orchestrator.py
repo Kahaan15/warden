@@ -34,6 +34,7 @@ class Orchestrator:
         self.executor = Executor(registry, session)
         self._incident_id: str | None = None
         self._current_state: IncidentState | None = None
+        self.verification_attempts = 0
 
     @property
     def incident_id(self) -> str | None:
@@ -124,7 +125,8 @@ class Orchestrator:
         params: dict[str, typing.Any],
         blast_radius: str,
         rationale: str,
-    ) -> None:
+        expected_outcome: str | None = None,
+    ) -> str:
         """Propose a fix, transitioning state to AWAITING_APPROVAL.
 
         Args:
@@ -132,6 +134,10 @@ class Orchestrator:
             params: Parameters for the write tool.
             blast_radius: Description of impact radius.
             rationale: Rationale behind this fix.
+            expected_outcome: Description of expected outcome after fix is applied.
+
+        Returns:
+            The generated approval token.
         """
         if self._incident_id is None:
             raise RuntimeError("No active incident.")
@@ -144,6 +150,16 @@ class Orchestrator:
         if tool.spec.kind != ToolKind.WRITE:
             raise ValueError(f"Proposed fix tool '{tool_name}' must be a WRITE tool.")
 
+        # Issue approval token
+        from app.security import approval
+        token = await approval.issue_token(
+            session=self.session,
+            incident_id=self._incident_id,
+            tool_name=tool_name,
+            params=params,
+            expected_outcome=expected_outcome,
+        )
+
         reason = (
             f"Proposed fix: {tool_name} with params={params}. "
             f"Blast radius: {blast_radius}. Rationale: {rationale}"
@@ -155,45 +171,91 @@ class Orchestrator:
             reason=reason,
         )
         self._current_state = IncidentState.AWAITING_APPROVAL
+        return token
 
-    async def approve(self) -> None:
+    async def approve(self, approval_token: str) -> None:
         """Approve proposed fix, transitioning to EXECUTING_FIX."""
         if self._incident_id is None:
             raise RuntimeError("No active incident.")
         if self._current_state != IncidentState.AWAITING_APPROVAL:
             raise ValueError("Incident is not awaiting approval.")
 
+        # Find the approval record
+        from app.db import crud
+        approval_rec = await crud.get_approval(self.session, approval_token)
+        if not approval_rec or approval_rec.incident_id != self._incident_id:
+            raise ValueError(
+                f"Approval token '{approval_token}' is not associated with "
+                f"incident '{self._incident_id}'."
+            )
+
+        # Validate and consume it
+        from app.security import approval
+        params = json.loads(approval_rec.params_json)
+        valid = await approval.validate_and_consume_token(
+            session=self.session,
+            token=approval_token,
+            tool_name=approval_rec.tool_name,
+            params=params,
+        )
+        if not valid:
+            raise ValueError(
+                "Approval token validation failed (expired, invalid scope, or already used)."
+            )
+
         await transition_incident(
             self.session,
             self._incident_id,
             IncidentState.EXECUTING_FIX,
-            reason="Proposed fix approved",
+            reason=f"Proposed fix approved (token: {approval_token})",
         )
         self._current_state = IncidentState.EXECUTING_FIX
 
-    async def reject(self) -> None:
+    async def reject(self, approval_token: str) -> None:
         """Reject proposed fix, transitioning to CLOSED_NO_ACTION."""
         if self._incident_id is None:
             raise RuntimeError("No active incident.")
         if self._current_state != IncidentState.AWAITING_APPROVAL:
             raise ValueError("Incident is not awaiting approval.")
 
+        # Find the approval record
+        from app.db import crud
+        approval_rec = await crud.get_approval(self.session, approval_token)
+        if not approval_rec or approval_rec.incident_id != self._incident_id:
+            raise ValueError(
+                f"Approval token '{approval_token}' is not associated with "
+                f"incident '{self._incident_id}'."
+            )
+
+        # Mark token as rejected
+        from app.security import approval
+        await approval.reject_token(self.session, approval_token)
+
         await transition_incident(
             self.session,
             self._incident_id,
             IncidentState.CLOSED_NO_ACTION,
-            reason="Proposed fix rejected by user/operator",
+            reason=f"Proposed fix rejected by user/operator (token: {approval_token})",
         )
         self._current_state = IncidentState.CLOSED_NO_ACTION
+        await self._generate_report_and_memory(
+            final_state=IncidentState.CLOSED_NO_ACTION,
+            verification_passed=None,
+            verification_evidence=None,
+        )
 
     async def execute_fix(
-        self, tool_name: str, params_dict: dict[str, typing.Any]
+        self,
+        tool_name: str,
+        params_dict: dict[str, typing.Any],
+        approval_token: str | None = None,
     ) -> ToolResult:
         """Execute the write tool (fix) and transition automatically to VERIFYING.
 
         Args:
             tool_name: The name of the write tool.
             params_dict: The execution parameters.
+            approval_token: The consumed approval token.
 
         Returns:
             The ToolResult.
@@ -204,7 +266,9 @@ class Orchestrator:
             raise ValueError("Incident is not in EXECUTING_FIX state.")
 
         # Execute write tool
-        result = await self.executor.execute_step(self._incident_id, tool_name, params_dict)
+        result = await self.executor.execute_step(
+            self._incident_id, tool_name, params_dict, approval_token=approval_token
+        )
 
         # Automatically transition to VERIFYING
         await transition_incident(
@@ -239,6 +303,11 @@ class Orchestrator:
                 reason=reason,
             )
             self._current_state = IncidentState.RESOLVED
+            await self._generate_report_and_memory(
+                final_state=IncidentState.RESOLVED,
+                verification_passed=True,
+                verification_evidence=evidence,
+            )
         else:
             await transition_incident(
                 self.session,
@@ -247,6 +316,126 @@ class Orchestrator:
                 reason=reason,
             )
             self._current_state = IncidentState.INVESTIGATING
+
+    async def run_verification_loop(self) -> tuple[bool, list[str], str]:
+        """Drive the automated Verifier Agent loop to check if the fix worked."""
+        if self._incident_id is None:
+            raise RuntimeError("No active incident.")
+        if self._current_state != IncidentState.VERIFYING:
+            raise ValueError("Incident is not in VERIFYING state.")
+
+        from sqlalchemy import select
+
+        from app.agents.verifier.verifier import VerifierAgent
+        from app.config import get_settings
+
+        settings = get_settings()
+
+        # Find approval record to get outcome parameters
+        approval_rec = await crud.get_pending_approval(self.session, self._incident_id)
+        if not approval_rec:
+            # Fallback to latest decided approval
+            from app.db.models import Approval
+            stmt = (
+                select(Approval)
+                .where(Approval.incident_id == self._incident_id)
+                .order_by(Approval.issued_at.desc())
+                .limit(1)
+            )
+            res = await self.session.execute(stmt)
+            approval_rec = res.scalar_one_or_none()
+
+        expected_outcome = "target services are healthy"
+        proposed_tool = "restart_container"
+        proposed_params: dict[str, typing.Any] = {}
+        if approval_rec:
+            expected_outcome = approval_rec.expected_outcome or expected_outcome
+            proposed_tool = approval_rec.tool_name
+            proposed_params = (
+                json.loads(approval_rec.params_json)
+                if approval_rec.params_json
+                else {}
+            )
+
+        # Load incident goal
+        incident = await crud.get_incident(self.session, self._incident_id)
+        goal = incident.goal if incident else "Verify target stack recovery"
+
+        verifier = VerifierAgent(
+            model=settings.llm_model,
+            registry=self.registry,
+            base_url=settings.llm_base_url,
+            timeout=settings.llm_timeout,
+        )
+
+        logger.info(
+            "orchestrator.verification_started",
+            incident_id=self._incident_id,
+            expected_outcome=expected_outcome,
+        )
+
+        verifier_response, message_history = await verifier.start_verification(
+            goal=goal,
+            tool_name=proposed_tool,
+            params=proposed_params,
+            expected_outcome=expected_outcome,
+        )
+
+        step_count = 0
+        max_steps = 3
+        passed = False
+        evidence = []
+        explanation = "Verification incomplete"
+
+        while step_count < max_steps:
+            if verifier_response.action == "complete" and verifier_response.outcome:
+                passed = bool(verifier_response.outcome.passed)
+                evidence = verifier_response.outcome.evidence
+                explanation = verifier_response.outcome.explanation
+                break
+
+            if verifier_response.action == "investigate" and verifier_response.next_steps:
+                # Run the diagnostic step tool call
+                step = verifier_response.next_steps[0]
+                result = await self.executor.execute_step(
+                    self._incident_id, step.tool_name, step.params
+                )
+
+                verifier_response, message_history = await verifier.refine_verification(
+                    tool_name=step.tool_name,
+                    tool_call_id=result.data.get("tool_call_id", f"tc_ver_{step_count}"),
+                    params=step.params,
+                    result_data=result.data,
+                    success=result.success,
+                    message_history=message_history,
+                )
+                step_count += 1
+            else:
+                break
+
+        # Safety retry check to prevent infinite loop-backs
+        self.verification_attempts += 1
+        # Warden can attempt to resolve and verify up to 3 times (1 initial + 2 loop-backs)
+        max_attempts = 2
+
+        logger.info(
+            "orchestrator.verification_completed",
+            incident_id=self._incident_id,
+            passed=passed,
+            attempts=self.verification_attempts,
+        )
+
+        if not passed and self.verification_attempts > max_attempts:
+            # If verification failed and we exceeded attempts limit, escalate!
+            reason = (
+                f"Verification failed after {self.verification_attempts} "
+                f"attempts. Escalating. Last explanation: {explanation}"
+            )
+            await self.escalate(reason)
+            return passed, evidence, explanation
+
+        await self.verify(passed=passed, evidence=evidence)
+        return passed, evidence, explanation
 
     async def escalate(self, reason: str) -> None:
         """Escalate the incident, transitioning to ESCALATED.
@@ -266,6 +455,96 @@ class Orchestrator:
             reason=f"Escalated: {reason}",
         )
         self._current_state = IncidentState.ESCALATED
+        await self._generate_report_and_memory(
+            final_state=IncidentState.ESCALATED,
+            verification_passed=False,
+            verification_evidence=[reason],
+        )
+
+    async def _generate_report_and_memory(
+        self,
+        final_state: IncidentState,
+        verification_passed: bool | None = None,
+        verification_evidence: list[str] | None = None,
+    ) -> None:
+        """Generate incident report and memory when entering a terminal state."""
+        if self._incident_id is None:
+            return
+
+        try:
+            from app.db import crud
+            from app.agents.reporter.reporter import ReporterAgent
+            from app.memory.retrieval import store_incident_memory
+            from app.config import get_settings
+
+            settings = get_settings()
+
+            # Retrieve transitions, tool calls, hypotheses
+            transitions = list(
+                await crud.get_state_history(self.session, self._incident_id)
+            )
+            tool_calls = list(
+                await crud.get_tool_call_history(self.session, self._incident_id)
+            )
+            hypotheses = list(
+                await crud.get_hypothesis_history(self.session, self._incident_id)
+            )
+            incident = await crud.get_incident(self.session, self._incident_id)
+
+            if not incident:
+                return
+
+            # Compute duration
+            import datetime
+            from datetime import UTC
+            created = datetime.datetime.fromisoformat(incident.created_at)
+            if created.tzinfo is None:
+                created = created.replace(tzinfo=UTC)
+            now = datetime.datetime.now(UTC)
+            duration_ms = int((now - created).total_seconds() * 1000)
+
+            # Run ReporterAgent
+            reporter = ReporterAgent(
+                model=settings.llm_model,
+                base_url=settings.llm_base_url,
+                timeout=settings.llm_timeout,
+            )
+
+            report_resp = await reporter.generate_report(
+                incident_id=self._incident_id,
+                goal=incident.goal,
+                final_state=final_state.value,
+                transitions=transitions,
+                tool_calls=tool_calls,
+                hypotheses=hypotheses,
+                duration_ms=duration_ms,
+                verification_passed=verification_passed,
+                verification_evidence=verification_evidence,
+            )
+
+            # Persist report in database
+            await crud.create_report(
+                session=self.session,
+                incident_id=self._incident_id,
+                markdown=report_resp.markdown,
+                json_summary=json.dumps(report_resp.json_summary.model_dump()),
+            )
+
+            # Save episodic memory
+            await store_incident_memory(
+                session=self.session,
+                incident_id=self._incident_id,
+                summary=report_resp.json_summary.root_cause,
+                goal=incident.goal,
+                settings=settings,
+            )
+
+        except Exception as e:
+            logger.error(
+                "orchestrator.terminal_reporting_failed",
+                incident_id=self._incident_id,
+                error=str(e),
+            )
 
     async def investigate(
         self,
@@ -306,6 +585,15 @@ class Orchestrator:
         )
 
         # 3. Get the initial plan
+        if memory_context is None:
+            from app.memory.retrieval import retrieve_similar_incidents, format_memory_context
+            memories = await retrieve_similar_incidents(
+                session=self.session,
+                goal=goal,
+                settings=settings,
+            )
+            memory_context = format_memory_context(memories)
+
         planner_response, message_history = await planner.create_initial_plan(
             goal=goal,
             context=context,
@@ -343,6 +631,7 @@ class Orchestrator:
                     params=fix.params,
                     blast_radius=fix.blast_radius,
                     rationale=fix.rationale,
+                    expected_outcome=fix.expected_outcome,
                 )
                 return self._current_state  # type: ignore[return-value]
 

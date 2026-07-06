@@ -27,9 +27,4 @@ class RestartContainerTool(BaseTool):
         self.docker_client = docker_client
 
     async def run_impl(self, params: RestartContainerInput) -> dict[str, typing.Any]:
-        # Enforce validation in stub as well
-        self.docker_client._validate_container_name(params.container_name)
-        return {
-            "status": "skipped",
-            "message": "Write tools require approval and are stubbed out for Week 2.",
-        }
+        return await self.docker_client.restart_container(params.container_name)

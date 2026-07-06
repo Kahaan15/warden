@@ -8,6 +8,8 @@ logging, and loop coordination work perfectly in SQLite.
 import asyncio
 from unittest.mock import AsyncMock, MagicMock
 
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.agents.planner.schemas import (
     Hypothesis,
     InvestigationPlan,
@@ -17,7 +19,7 @@ from app.agents.planner.schemas import (
 )
 from app.config import get_settings
 from app.db import crud
-from app.db.session import dispose_engine, get_session, init_engine
+from app.db.session import dispose_engine, init_engine
 from app.orchestrator.orchestrator import Orchestrator
 from app.tools.docker_client import DockerClientWrapper
 from app.tools.registry import create_registry
@@ -46,13 +48,16 @@ async def run_harness() -> None:
         }
     ]
 
-    docker_client = DockerClientWrapper(managed_prefix="target_")
-    docker_client._client = mock_docker_client
+    docker_client = DockerClientWrapper(
+        base_url=settings.docker_base_url,
+        managed_prefix="target_",
+    )
+    docker_client.client = mock_docker_client
 
     registry = create_registry(docker_client)
 
     # 3. Instantiate session and Orchestrator
-    async with get_session() as session:
+    async with AsyncSession(engine, expire_on_commit=False) as session:
         orchestrator = Orchestrator(session, registry)
 
         # 4. Mock the PlannerAgent class inside the orchestrator's investigate call

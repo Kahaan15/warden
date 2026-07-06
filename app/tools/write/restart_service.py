@@ -27,7 +27,4 @@ class RestartServiceTool(BaseTool):
         self.docker_client = docker_client
 
     async def run_impl(self, params: RestartServiceInput) -> dict[str, typing.Any]:
-        return {
-            "status": "skipped",
-            "message": "Write tools require approval and are stubbed out for Week 2/3.",
-        }
+        return await self.docker_client.restart_service(params.service_name)

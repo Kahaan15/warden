@@ -132,3 +132,73 @@ class DockerClientWrapper:
         except Exception as e:
             logger.warning("docker.system_df_failed", error=str(e))
             return {}
+
+    async def restart_container(self, container_name: str) -> dict[str, typing.Any]:
+        """Restart a managed container."""
+        self._validate_container_name(container_name)
+        client = self._get_client()
+        container = await client.containers.get(container_name)
+        await container.restart()
+        return {"status": "restarted", "container_name": container_name}
+
+    async def restart_service(self, service_name: str) -> dict[str, typing.Any]:
+        """Restart a Compose-level service (restarts all matching containers)."""
+        client = self._get_client()
+        containers = await client.containers.list(all=True)
+        restarted_containers = []
+
+        for container in containers:
+            inspect_data = await container.show()
+            name = inspect_data.get("Name", "").lstrip("/")
+            # Ensure name matches target prefix
+            if not name.startswith(self.managed_prefix):
+                continue
+
+            config = inspect_data.get("Config", {}) or {}
+            labels = config.get("Labels", {}) or {}
+            compose_service = labels.get("com.docker.compose.service")
+
+            is_match = (
+                compose_service == service_name
+                or f"_{service_name}_" in name
+                or f"-{service_name}-" in name
+            )
+            if is_match:
+                await container.restart()
+                restarted_containers.append(name)
+
+        if not restarted_containers:
+            raise ValueError(
+                f"No containers found matching service name '{service_name}' "
+                f"under prefix '{self.managed_prefix}'"
+            )
+
+        return {
+            "status": "restarted",
+            "service_name": service_name,
+            "containers": restarted_containers,
+        }
+
+    async def prune(
+        self, prune_containers: bool = True, prune_images: bool = True
+    ) -> dict[str, typing.Any]:
+        """Reclaim unused disk space by pruning containers and images."""
+        client = self._get_client()
+        result = {}
+        if prune_containers:
+            try:
+                res = await client.post("containers/prune")
+                result["containers"] = res
+            except Exception as e:
+                logger.warning("docker.prune_containers_failed", error=str(e))
+                result["containers_error"] = str(e)
+        if prune_images:
+            try:
+                res = await client.post(
+                    "images/prune", params={"filters": '{"dangling": ["true"]}'}
+                )
+                result["images"] = res
+            except Exception as e:
+                logger.warning("docker.prune_images_failed", error=str(e))
+                result["images_error"] = str(e)
+        return result

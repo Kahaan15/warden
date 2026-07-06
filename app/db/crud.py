@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import Hypothesis, Incident, StateTransition, ToolCall
+from app.db.models import Approval, Hypothesis, Incident, IncidentMemory, Report, StateTransition, ToolCall
 
 
 def generate_incident_id() -> str:
@@ -201,5 +201,114 @@ async def get_hypothesis_history(
         .where(Hypothesis.incident_id == incident_id)
         .order_by(Hypothesis.created_at.asc())
     )
+    result = await session.execute(stmt)
+    return result.scalars().all()
+
+
+async def create_approval(
+    session: AsyncSession,
+    incident_id: str,
+    tool_name: str,
+    params_hash: str,
+    params_json: str,
+    token: str,
+    expires_at: str,
+    expected_outcome: str | None = None,
+) -> Approval:
+    """Create a new approval token record (§13.2)."""
+    now_str = datetime.now(UTC).isoformat()
+    approval = Approval(
+        token=token,
+        incident_id=incident_id,
+        tool_name=tool_name,
+        params_hash=params_hash,
+        params_json=params_json,
+        decision=None,
+        expected_outcome=expected_outcome,
+        issued_at=now_str,
+        expires_at=expires_at,
+        decided_at=None,
+    )
+    session.add(approval)
+    return approval
+
+
+async def get_approval(
+    session: AsyncSession,
+    token: str,
+) -> Approval | None:
+    """Retrieve an approval record by token, locking it for update."""
+    stmt = select(Approval).where(Approval.token == token).with_for_update()
+    result = await session.execute(stmt)
+    return result.scalar_one_or_none()
+
+
+async def get_pending_approval(
+    session: AsyncSession,
+    incident_id: str,
+) -> Approval | None:
+    """Retrieve the active pending approval record for an incident."""
+    stmt = (
+        select(Approval)
+        .where(Approval.incident_id == incident_id)
+        .where(Approval.decision.is_(None))
+        .order_by(Approval.issued_at.desc())
+        .limit(1)
+    )
+    result = await session.execute(stmt)
+    return result.scalar_one_or_none()
+
+
+async def create_report(
+    session: AsyncSession,
+    incident_id: str,
+    markdown: str,
+    json_summary: str,
+) -> Report:
+    """Create and persist a new incident report postmortem."""
+    now_str = datetime.now(UTC).isoformat()
+    report = Report(
+        incident_id=incident_id,
+        markdown=markdown,
+        json_summary=json_summary,
+        generated_at=now_str,
+    )
+    session.add(report)
+    return report
+
+
+async def get_report(
+    session: AsyncSession,
+    incident_id: str,
+) -> Report | None:
+    """Retrieve the report for a specific incident."""
+    stmt = select(Report).where(Report.incident_id == incident_id)
+    result = await session.execute(stmt)
+    return result.scalar_one_or_none()
+
+
+async def create_memory(
+    session: AsyncSession,
+    incident_id: str,
+    embedding: bytes,
+    embedding_model: str,
+    summary: str,
+) -> IncidentMemory:
+    """Persist episodic incident memory to SQLite."""
+    memory = IncidentMemory(
+        incident_id=incident_id,
+        embedding=embedding,
+        embedding_model=embedding_model,
+        summary=summary,
+    )
+    session.add(memory)
+    return memory
+
+
+async def get_all_memories(
+    session: AsyncSession,
+) -> typing.Sequence[IncidentMemory]:
+    """Retrieve all incident memory records for precedent vector search."""
+    stmt = select(IncidentMemory)
     result = await session.execute(stmt)
     return result.scalars().all()

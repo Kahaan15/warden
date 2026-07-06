@@ -12,7 +12,7 @@ from app.tools.base import BaseTool, ToolKind, ToolSpec
 from app.tools.registry import ToolNotFoundError, ToolRegistry
 
 
-class DummyInput(BaseModel):
+class ExecutorDummyInput(BaseModel):
     """Input parameters for the dummy test tool."""
 
     param_str: str = Field(..., min_length=3)
@@ -26,11 +26,11 @@ class DummyTool(BaseTool):
         name="dummy_tool",
         kind=ToolKind.READ,
         description="A dummy test tool.",
-        input_schema=DummyInput,
+        input_schema=ExecutorDummyInput,
         requires_approval=False,
     )
 
-    async def run_impl(self, params: DummyInput) -> dict[str, typing.Any]:
+    async def run_impl(self, params: ExecutorDummyInput) -> dict[str, typing.Any]:
         return {
             "echo_str": params.param_str,
             "echo_int": params.param_int,
@@ -59,7 +59,10 @@ async def test_execute_step_valid_tool(
     result = await executor.execute_step(incident.id, "dummy_tool", params)
 
     assert result.success is True
-    assert result.data == {"echo_str": "hello", "echo_int": 10, "executed": True}
+    assert result.data.get("echo_str") == "hello"
+    assert result.data.get("echo_int") == 10
+    assert result.data.get("executed") is True
+    assert "tool_call_id" in result.data
     assert result.error is None
     assert result.duration_ms >= 0
 

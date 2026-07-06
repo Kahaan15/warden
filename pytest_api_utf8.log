@@ -1,0 +1,367 @@
+============================= test session starts =============================
+platform win32 -- Python 3.12.1, pytest-9.1.1, pluggy-1.6.0 -- C:\Users\kahaa\AppData\Local\Programs\Python\Python312\python.exe
+cachedir: .pytest_cache
+rootdir: C:\Users\kahaa\Downloads\warden
+configfile: pyproject.toml
+plugins: anyio-4.14.1, logfire-4.37.0, asyncio-1.4.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collecting ... collected 4 items
+
+tests/unit/test_approval_api.py::test_approve_incident_success FAILED    [ 25%]
+tests/unit/test_approval_api.py::test_approve_incident_rejected PASSED   [ 50%]
+tests/unit/test_approval_api.py::test_approve_incident_wrong_state PASSED [ 75%]
+tests/unit/test_approval_api.py::test_approve_incident_invalid_token PASSED [100%]
+
+================================== FAILURES ===================================
+________________________ test_approve_incident_success ________________________
+tests\unit\test_approval_api.py:64: in test_approve_incident_success
+    assert data["state"] == IncidentState.RESOLVED.value
+E   AssertionError: assert 'VERIFYING' == 'RESOLVED'
+E     
+E     - RESOLVED
+E     + VERIFYING
+---------------------------- Captured stderr setup ----------------------------
+2026-07-04T19:40:06.048048Z [info     ] warden.starting                [warden.main] api_host=127.0.0.1 api_port=8001 db_path=C:\Users\kahaa\AppData\Local\Temp\pytest-of-kahaa\pytest-45\test_approve_incident_success0\test_warden.db env=development
+Database engine initialized: C:\Users\kahaa\AppData\Local\Temp\pytest-of-kahaa\pytest-45\test_approve_incident_success0\test_warden.db
+executing <function connect.<locals>.connector at 0x000002426B78FCE0>
+operation <function connect.<locals>.connector at 0x000002426B78FCE0> completed
+executing functools.partial(<built-in method create_function of sqlite3.Connection object at 0x000002426B791F30>, 'regexp', 2, <function SQLiteDialect_pysqlite.on_connect.<locals>.regexp at 0x000002426B78F380>, deterministic=True)
+operation functools.partial(<built-in method create_function of sqlite3.Connection object at 0x000002426B791F30>, 'regexp', 2, <function SQLiteDialect_pysqlite.on_connect.<locals>.regexp at 0x000002426B78F380>, deterministic=True) completed
+executing functools.partial(<built-in method create_function of sqlite3.Connection object at 0x000002426B791F30>, 'floor', 1, <built-in function floor>, deterministic=True)
+operation functools.partial(<built-in method create_function of sqlite3.Connection object at 0x000002426B791F30>, 'floor', 1, <built-in function floor>, deterministic=True) completed
+executing functools.partial(<built-in method cursor of sqlite3.Connection object at 0x000002426B791F30>)
+operation functools.partial(<built-in method cursor of sqlite3.Connection object at 0x000002426B791F30>) completed
+executing functools.partial(<built-in method execute of sqlite3.Cursor object at 0x000002426B7A5940>, 'PRAGMA read_uncommitted', [])
+operation functools.partial(<built-in method execute of sqlite3.Cursor object at 0x000002426B7A5940>, 'PRAGMA read_uncommitted', []) completed
+executing functools.partial(<built-in method fetchall of sqlite3.Cursor object at 0x000002426B7A5940>)
+operation functools.partial(<built-in method fetchall of sqlite3.Cursor object at 0x000002426B7A5940>) completed
+executing functools.partial(<built-in method close of sqlite3.Cursor object at 0x000002426B7A5940>)
+operation functools.partial(<built-in method close of sqlite3.Cursor object at 0x000002426B7A5940>) completed
+executing functools.partial(<built-in method rollback of sqlite3.Connection object at 0x000002426B791F30>)
+operation functools.partial(<built-in method rollback of sqlite3.Connection object at 0x000002426B791F30>) completed
+executing functools.partial(<built-in method cursor of sqlite3.Connection object at 0x000002426B791F30>)
+operation functools.partial(<built-in method cursor of sqlite3.Connection object at 0x000002426B791F30>) completed
+executing functools.partial(<built-in method execute of sqlite3.Cursor object at 0x000002426B7A5940>, 'PRAGMA journal_mode=WAL', [])
+operation functools.partial(<built-in method execute of sqlite3.Cursor object at 0x000002426B7A5940>, 'PRAGMA journal_mode=WAL', []) completed
+executing functools.partial(<built-in method fetchall of sqlite3.Cursor object at 0x000002426B7A5940>)
+operation functools.partial(<built-in method fetchall of sqlite3.Cursor object at 0x000002426B7A5940>) completed
+executing functools.partial(<built-in method close of sqlite3.Cursor object at 0x000002426B7A5940>)
+operation functools.partial(<built-in method close of sqlite3.Cursor object at 0x000002426B7A5940>) completed
+executing functools.partial(<built-in method cursor of sqlite3.Connection object at 0x000002426B791F30>)
+operation functools.partial(<built-in method cursor of sqlite3.Connection object at 0x000002426B791F30>) completed
+executing functools.partial(<built-in method execute of sqlite3.Cursor object at 0x000002426B7A5BC0>, 'PRAGMA foreign_keys=ON', [])
+operation functools.partial(<built-in method execute of sqlite3.Cursor object at 0x000002426B7A5BC0>, 'PRAGMA foreign_keys=ON', []) completed
+executing functools.partial(<built-in method close of sqlite3.Cursor object at 0x000002426B7A5BC0>)
+operation functools.partial(<built-in method close of sqlite3.Cursor object at 0x000002426B7A5BC0>) completed
+executing functools.partial(<built-in method cursor of sqlite3.Connection object at 0x000002426B791F30>)
+operation functools.partial(<built-in method cursor of sqlite3.Connection object at 0x000002426B791F30>) completed
+executing functools.partial(<built-in method execute of sqlite3.Cursor object at 0x000002426B7A59C0>, 'PRAGMA main.table_info("incidents")', ())
+operation functools.partial(<built-in method execute of sqlite3.Cursor object at 0x000002426B7A59C0>, 'PRAGMA main.table_info("incidents")', ()) completed
+executing functools.partial(<built-in method fetchall of sqlite3.Cursor object at 0x000002426B7A59C0>)
+operation functools.partial(<built-in method fetchall of sqlite3.Cursor object at 0x000002426B7A59C0>) completed
+executing functools.partial(<built-in method close of sqlite3.Cursor object at 0x000002426B7A59C0>)
+operation functools.partial(<built-in method close of sqlite3.Cursor object at 0x000002426B7A59C0>) completed
+executing functools.partial(<built-in method cursor of sqlite3.Connection object at 0x000002426B791F30>)
+operation functools.partial(<built-in method cursor of sqlite3.Connection object at 0x000002426B791F30>) completed
+executing functools.partial(<built-in method execute of sqlite3.Cursor object at 0x000002426B7A5AC0>, 'PRAGMA main.table_info("state_transitions")', ())
+operation functools.partial(<built-in method execute of sqlite3.Cursor object at 0x000002426B7A5AC0>, 'PRAGMA main.table_info("state_transitions")', ()) completed
+executing functools.partial(<built-in method fetchall of sqlite3.Cursor object at 0x000002426B7A5AC0>)
+operation functools.partial(<built-in method fetchall of sqlite3.Cursor object at 0x000002426B7A5AC0>) completed
+executing functools.partial(<built-in method close of sqlite3.Cursor object at 0x000002426B7A5AC0>)
+operation functools.partial(<built-in method close of sqlite3.Cursor object at 0x000002426B7A5AC0>) completed
+executing functools.partial(<built-in method cursor of sqlite3.Connection object at 0x000002426B791F30>)
+operation functools.partial(<built-in method cursor of sqlite3.Connection object at 0x000002426B791F30>) completed
+executing functools.partial(<built-in method execute of sqlite3.Cursor object at 0x000002426B7A59C0>, 'PRAGMA main.table_info("hypotheses")', ())
+operation functools.partial(<built-in method execute of sqlite3.Cursor object at 0x000002426B7A59C0>, 'PRAGMA main.table_info("hypotheses")', ()) completed
+executing functools.partial(<built-in method fetchall of sqlite3.Cursor object at 0x000002426B7A59C0>)
+operation functools.partial(<built-in method fetchall of sqlite3.Cursor object at 0x000002426B7A59C0>) completed
+executing functools.partial(<built-in method close of sqlite3.Cursor object at 0x000002426B7A59C0>)
+operation functools.partial(<built-in method close of sqlite3.Cursor object at 0x000002426B7A59C0>) completed
+executing functools.partial(<built-in method cursor of sqlite3.Connection object at 0x000002426B791F30>)
+operation functools.partial(<built-in method cursor of sqlite3.Connection object at 0x000002426B791F30>) completed
+executing functools.partial(<built-in method execute of sqlite3.Cursor object at 0x000002426B7A5AC0>, 'PRAGMA main.table_info("tool_calls")', ())
+operation functools.partial(<built-in method execute of sqlite3.Cursor object at 0x000002426B7A5AC0>, 'PRAGMA main.table_info("tool_calls")', ()) completed
+executing functools.partial(<built-in method fetchall of sqlite3.Cursor object at 0x000002426B7A5AC0>)
+operation functools.partial(<built-in method fetchall of sqlite3.Cursor object at 0x000002426B7A5AC0>) completed
+executing functools.partial(<built-in method close of sqlite3.Cursor object at 0x000002426B7A5AC0>)
+operation functools.partial(<built-in method close of sqlite3.Cursor object at 0x000002426B7A5AC0>) completed
+executing functools.partial(<built-in method cursor of sqlite3.Connection object at 0x000002426B791F30>)
+operation functools.partial(<built-in method cursor of sqlite3.Connection object at 0x000002426B791F30>) completed
+executing functools.partial(<built-in method execute of sqlite3.Cursor object at 0x000002426B7A5940>, 'PRAGMA main.table_info("approvals")', ())
+operation functools.partial(<built-in method execute of sqlite3.Cursor object at 0x000002426B7A5940>, 'PRAGMA main.table_info("approvals")', ()) completed
+executing functools.partial(<built-in method fetchall of sqlite3.Cursor object at 0x000002426B7A5940>)
+operation functools.partial(<built-in method fetchall of sqlite3.Cursor object at 0x000002426B7A5940>) completed
+executing functools.partial(<built-in method close of sqlite3.Cursor object at 0x000002426B7A5940>)
+operation functools.partial(<built-in method close of sqlite3.Cursor object at 0x000002426B7A5940>) completed
+executing functools.partial(<built-in method cursor of sqlite3.Connection object at 0x000002426B791F30>)
+operation functools.partial(<built-in method cursor of sqlite3.Connection object at 0x000002426B791F30>) completed
+executing functools.partial(<built-in method execute of sqlite3.Cursor object at 0x000002426B7A5DC0>, 'PRAGMA main.table_info("reports")', ())
+operation functools.partial(<built-in method execute of sqlite3.Cursor object at 0x000002426B7A5DC0>, 'PRAGMA main.table_info("reports")', ()) completed
+executing functools.partial(<built-in method fetchall of sqlite3.Cursor object at 0x000002426B7A5DC0>)
+operation functools.partial(<built-in method fetchall of sqlite3.Cursor object at 0x000002426B7A5DC0>) completed
+executing functools.partial(<built-in method close of sqlite3.Cursor object at 0x000002426B7A5DC0>)
+operation functools.partial(<built-in method close of sqlite3.Cursor object at 0x000002426B7A5DC0>) completed
+executing functools.partial(<built-in method cursor of sqlite3.Connection object at 0x000002426B791F30>)
+operation functools.partial(<built-in method cursor of sqlite3.Connection object at 0x000002426B791F30>) completed
+executing functools.partial(<built-in method execute of sqlite3.Cursor object at 0x000002426B7A5EC0>, 'PRAGMA main.table_info("incident_memory")', ())
+operation functools.partial(<built-in method execute of sqlite3.Cursor object at 0x000002426B7A5EC0>, 'PRAGMA main.table_info("incident_memory")', ()) completed
+executing functools.partial(<built-in method fetchall of sqlite3.Cursor object at 0x000002426B7A5EC0>)
+operation functools.partial(<built-in method fetchall of sqlite3.Cursor object at 0x000002426B7A5EC0>) completed
+executing functools.partial(<built-in method close of sqlite3.Cursor object at 0x000002426B7A5EC0>)
+operation functools.partial(<built-in method close of sqlite3.Cursor object at 0x000002426B7A5EC0>) completed
+executing functools.partial(<built-in method commit of sqlite3.Connection object at 0x000002426B791F30>)
+operation functools.partial(<built-in method commit of sqlite3.Connection object at 0x000002426B791F30>) completed
+executing functools.partial(<built-in method rollback of sqlite3.Connection object at 0x000002426B791F30>)
+operation functools.partial(<built-in method rollback of sqlite3.Connection object at 0x000002426B791F30>) completed
+2026-07-04T19:40:06.056775Z [info     ] warden.database_ready          [warden.main] tables=['incidents', 'state_transitions', 'hypotheses', 'tool_calls', 'approvals', 'reports', 'incident_memory']
+2026-07-04T19:40:06.056775Z [info     ] docker.connecting              [app.tools.docker_client] prefix=target_ url=npipe:////./pipe/docker_engine
+2026-07-04T19:40:06.056775Z [warning  ] warden.docker_failed_to_connect [warden.main] base_url=npipe:////./pipe/docker_engine error="'DockerSystem' object has no attribute 'version'" message='Proceeding in degraded state (expected for offline tests/local dev).'
+Unclosed client session
+client_session: <aiohttp.client.ClientSession object at 0x000002426B7AB230>
+2026-07-04T19:40:06.073893Z [info     ] warden.started                 [warden.main]
+---------------------------- Captured stderr call -----------------------------
+executing functools.partial(<built-in method cursor of sqlite3.Connection object at 0x000002426B77A2F0>)
+operation functools.partial(<built-in method cursor of sqlite3.Connection object at 0x000002426B77A2F0>) completed
+executing functools.partial(<built-in method execute of sqlite3.Cursor object at 0x000002426B803040>, 'INSERT INTO incidents (id, goal, context_json, state, created_at, updated_at, resolved_at) VALUES (?, ?, ?, ?, ?, ?, ?)', ('inc_api_approve', 'test api approve', None, 'AWAITING_APPROVAL', '2026-07-03T10:15:00Z', '2026-07-03T10:15:00Z', None))
+operation functools.partial(<built-in method execute of sqlite3.Cursor object at 0x000002426B803040>, 'INSERT INTO incidents (id, goal, context_json, state, created_at, updated_at, resolved_at) VALUES (?, ?, ?, ?, ?, ?, ?)', ('inc_api_approve', 'test api approve', None, 'AWAITING_APPROVAL', '2026-07-03T10:15:00Z', '2026-07-03T10:15:00Z', None)) completed
+executing functools.partial(<built-in method close of sqlite3.Cursor object at 0x000002426B803040>)
+operation functools.partial(<built-in method close of sqlite3.Cursor object at 0x000002426B803040>) completed
+executing functools.partial(<built-in method cursor of sqlite3.Connection object at 0x000002426B77A2F0>)
+operation functools.partial(<built-in method cursor of sqlite3.Connection object at 0x000002426B77A2F0>) completed
+executing functools.partial(<built-in method execute of sqlite3.Cursor object at 0x000002426B8207C0>, 'INSERT INTO approvals (token, incident_id, tool_name, params_hash, params_json, decision, expected_outcome, issued_at, expires_at, decided_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', ('apr_test_api_token', 'inc_api_approve', 'restart_container', '44f0361fb894876c42951545ceb66db31151ff5a8983d2bdef5670f6807657c0', '{"container_name": "target_backend"}', None, None, '2026-07-04T19:40:06.083138+00:00', '2099-07-03T10:15:00Z', None))
+operation functools.partial(<built-in method execute of sqlite3.Cursor object at 0x000002426B8207C0>, 'INSERT INTO approvals (token, incident_id, tool_name, params_hash, params_json, decision, expected_outcome, issued_at, expires_at, decided_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', ('apr_test_api_token', 'inc_api_approve', 'restart_container', '44f0361fb894876c42951545ceb66db31151ff5a8983d2bdef5670f6807657c0', '{"container_name": "target_backend"}', None, None, '2026-07-04T19:40:06.083138+00:00', '2099-07-03T10:15:00Z', None)) completed
+executing functools.partial(<built-in method close of sqlite3.Cursor object at 0x000002426B8207C0>)
+operation functools.partial(<built-in method close of sqlite3.Cursor object at 0x000002426B8207C0>) completed
+executing functools.partial(<built-in method commit of sqlite3.Connection object at 0x000002426B77A2F0>)
+operation functools.partial(<built-in method commit of sqlite3.Connection object at 0x000002426B77A2F0>) completed
+executing functools.partial(<built-in method rollback of sqlite3.Connection object at 0x000002426B77A2F0>)
+operation functools.partial(<built-in method rollback of sqlite3.Connection object at 0x000002426B77A2F0>) completed
+executing functools.partial(<built-in method cursor of sqlite3.Connection object at 0x000002426B791F30>)
+operation functools.partial(<built-in method cursor of sqlite3.Connection object at 0x000002426B791F30>) completed
+executing functools.partial(<built-in method execute of sqlite3.Cursor object at 0x000002426B820840>, 'SELECT incidents.id, incidents.goal, incidents.context_json, incidents.state, incidents.created_at, incidents.updated_at, incidents.resolved_at \nFROM incidents \nWHERE incidents.id = ?', ('inc_api_approve',))
+operation functools.partial(<built-in method execute of sqlite3.Cursor object at 0x000002426B820840>, 'SELECT incidents.id, incidents.goal, incidents.context_json, incidents.state, incidents.created_at, incidents.updated_at, incidents.resolved_at \nFROM incidents \nWHERE incidents.id = ?', ('inc_api_approve',)) completed
+executing functools.partial(<built-in method fetchall of sqlite3.Cursor object at 0x000002426B820840>)
+operation functools.partial(<built-in method fetchall of sqlite3.Cursor object at 0x000002426B820840>) completed
+executing functools.partial(<built-in method close of sqlite3.Cursor object at 0x000002426B820840>)
+operation functools.partial(<built-in method close of sqlite3.Cursor object at 0x000002426B820840>) completed
+2026-07-04T19:40:06.092146Z [info     ] orchestrator.resumed           [app.orchestrator.orchestrator] incident_id=inc_api_approve state=AWAITING_APPROVAL
+executing functools.partial(<built-in method cursor of sqlite3.Connection object at 0x000002426B791F30>)
+operation functools.partial(<built-in method cursor of sqlite3.Connection object at 0x000002426B791F30>) completed
+executing functools.partial(<built-in method execute of sqlite3.Cursor object at 0x000002426B820D40>, 'SELECT approvals.token, approvals.incident_id, approvals.tool_name, approvals.params_hash, approvals.params_json, approvals.decision, approvals.expected_outcome, approvals.issued_at, approvals.expires_at, approvals.decided_at \nFROM approvals \nWHERE approvals.token = ?', ('apr_test_api_token',))
+operation functools.partial(<built-in method execute of sqlite3.Cursor object at 0x000002426B820D40>, 'SELECT approvals.token, approvals.incident_id, approvals.tool_name, approvals.params_hash, approvals.params_json, approvals.decision, approvals.expected_outcome, approvals.issued_at, approvals.expires_at, approvals.decided_at \nFROM approvals \nWHERE approvals.token = ?', ('apr_test_api_token',)) completed
+executing functools.partial(<built-in method fetchall of sqlite3.Cursor object at 0x000002426B820D40>)
+operation functools.partial(<built-in method fetchall of sqlite3.Cursor object at 0x000002426B820D40>) completed
+executing functools.partial(<built-in method close of sqlite3.Cursor object at 0x000002426B820D40>)
+operation functools.partial(<built-in method close of sqlite3.Cursor object at 0x000002426B820D40>) completed
+executing functools.partial(<built-in method cursor of sqlite3.Connection object at 0x000002426B791F30>)
+operation functools.partial(<built-in method cursor of sqlite3.Connection object at 0x000002426B791F30>) completed
+executing functools.partial(<built-in method execute of sqlite3.Cursor object at 0x000002426B823F40>, 'SELECT approvals.token, approvals.incident_id, approvals.tool_name, approvals.params_hash, approvals.params_json, approvals.decision, approvals.expected_outcome, approvals.issued_at, approvals.expires_at, approvals.decided_at \nFROM approvals \nWHERE approvals.token = ?', ('apr_test_api_token',))
+operation functools.partial(<built-in method execute of sqlite3.Cursor object at 0x000002426B823F40>, 'SELECT approvals.token, approvals.incident_id, approvals.tool_name, approvals.params_hash, approvals.params_json, approvals.decision, approvals.expected_outcome, approvals.issued_at, approvals.expires_at, approvals.decided_at \nFROM approvals \nWHERE approvals.token = ?', ('apr_test_api_token',)) completed
+executing functools.partial(<built-in method fetchall of sqlite3.Cursor object at 0x000002426B823F40>)
+operation functools.partial(<built-in method fetchall of sqlite3.Cursor object at 0x000002426B823F40>) completed
+executing functools.partial(<built-in method close of sqlite3.Cursor object at 0x000002426B823F40>)
+operation functools.partial(<built-in method close of sqlite3.Cursor object at 0x000002426B823F40>) completed
+executing functools.partial(<built-in method cursor of sqlite3.Connection object at 0x000002426B791F30>)
+operation functools.partial(<built-in method cursor of sqlite3.Connection object at 0x000002426B791F30>) completed
+executing functools.partial(<built-in method execute of sqlite3.Cursor object at 0x000002426B84C2C0>, 'SELECT approvals.token, approvals.incident_id, approvals.tool_name, approvals.params_hash, approvals.params_json, approvals.decision, approvals.expected_outcome, approvals.issued_at, approvals.expires_at, approvals.decided_at \nFROM approvals \nWHERE approvals.token = ?', ('apr_test_api_token',))
+operation functools.partial(<built-in method execute of sqlite3.Cursor object at 0x000002426B84C2C0>, 'SELECT approvals.token, approvals.incident_id, approvals.tool_name, approvals.params_hash, approvals.params_json, approvals.decision, approvals.expected_outcome, approvals.issued_at, approvals.expires_at, approvals.decided_at \nFROM approvals \nWHERE approvals.token = ?', ('apr_test_api_token',)) completed
+executing functools.partial(<built-in method fetchall of sqlite3.Cursor object at 0x000002426B84C2C0>)
+operation functools.partial(<built-in method fetchall of sqlite3.Cursor object at 0x000002426B84C2C0>) completed
+executing functools.partial(<built-in method close of sqlite3.Cursor object at 0x000002426B84C2C0>)
+operation functools.partial(<built-in method close of sqlite3.Cursor object at 0x000002426B84C2C0>) completed
+executing functools.partial(<built-in method cursor of sqlite3.Connection object at 0x000002426B791F30>)
+operation functools.partial(<built-in method cursor of sqlite3.Connection object at 0x000002426B791F30>) completed
+executing functools.partial(<built-in method execute of sqlite3.Cursor object at 0x000002426B823540>, 'UPDATE approvals SET decision=?, decided_at=? WHERE approvals.token = ?', ('approved', '2026-07-04T19:40:06.092146+00:00', 'apr_test_api_token'))
+operation functools.partial(<built-in method execute of sqlite3.Cursor object at 0x000002426B823540>, 'UPDATE approvals SET decision=?, decided_at=? WHERE approvals.token = ?', ('approved', '2026-07-04T19:40:06.092146+00:00', 'apr_test_api_token')) completed
+executing functools.partial(<built-in method close of sqlite3.Cursor object at 0x000002426B823540>)
+operation functools.partial(<built-in method close of sqlite3.Cursor object at 0x000002426B823540>) completed
+executing functools.partial(<built-in method cursor of sqlite3.Connection object at 0x000002426B791F30>)
+operation functools.partial(<built-in method cursor of sqlite3.Connection object at 0x000002426B791F30>) completed
+executing functools.partial(<built-in method execute of sqlite3.Cursor object at 0x000002426B823340>, 'SELECT incidents.id, incidents.goal, incidents.context_json, incidents.state, incidents.created_at, incidents.updated_at, incidents.resolved_at \nFROM incidents \nWHERE incidents.id = ?', ('inc_api_approve',))
+operation functools.partial(<built-in method execute of sqlite3.Cursor object at 0x000002426B823340>, 'SELECT incidents.id, incidents.goal, incidents.context_json, incidents.state, incidents.created_at, incidents.updated_at, incidents.resolved_at \nFROM incidents \nWHERE incidents.id = ?', ('inc_api_approve',)) completed
+executing functools.partial(<built-in method fetchall of sqlite3.Cursor object at 0x000002426B823340>)
+operation functools.partial(<built-in method fetchall of sqlite3.Cursor object at 0x000002426B823340>) completed
+executing functools.partial(<built-in method close of sqlite3.Cursor object at 0x000002426B823340>)
+2026-07-04T19:40:06.092146Z [info     ] incident.state_transitioned    [app.orchestrator.state_machine] from_state=AWAITING_APPROVAL incident_id=inc_api_approve reason='Proposed fix approved (token: apr_test_api_token)' to_state=EXECUTING_FIX
+operation functools.partial(<built-in method close of sqlite3.Cursor object at 0x000002426B823340>) completed
+2026-07-04T19:40:06.092146Z [info     ] tool_call.started              [app.tools.base] params={'container_name': 'target_backend'} tool=restart_container
+2026-07-04T19:40:06.092146Z [info     ] tool_call.completed            [app.tools.base] duration_ms=0 success=True tool=restart_container
+2026-07-04T19:40:06.092146Z [info     ] executor.step_executed         [app.orchestrator.executor] duration_ms=0 incident_id=inc_api_approve success=True tool_call_id=tc_71cf92 tool_name=restart_container
+executing functools.partial(<built-in method cursor of sqlite3.Connection object at 0x000002426B791F30>)
+operation functools.partial(<built-in method cursor of sqlite3.Connection object at 0x000002426B791F30>) completed
+executing functools.partial(<built-in method execute of sqlite3.Cursor object at 0x000002426B84C740>, 'UPDATE incidents SET state=?, updated_at=? WHERE incidents.id = ?', ('EXECUTING_FIX', '2026-07-04T19:40:06.092146+00:00', 'inc_api_approve'))
+operation functools.partial(<built-in method execute of sqlite3.Cursor object at 0x000002426B84C740>, 'UPDATE incidents SET state=?, updated_at=? WHERE incidents.id = ?', ('EXECUTING_FIX', '2026-07-04T19:40:06.092146+00:00', 'inc_api_approve')) completed
+executing functools.partial(<built-in method close of sqlite3.Cursor object at 0x000002426B84C740>)
+operation functools.partial(<built-in method close of sqlite3.Cursor object at 0x000002426B84C740>) completed
+executing functools.partial(<built-in method cursor of sqlite3.Connection object at 0x000002426B791F30>)
+operation functools.partial(<built-in method cursor of sqlite3.Connection object at 0x000002426B791F30>) completed
+executing functools.partial(<built-in method execute of sqlite3.Cursor object at 0x000002426B84C5C0>, 'INSERT INTO state_transitions (incident_id, from_state, to_state, reason, transitioned_at) VALUES (?, ?, ?, ?, ?)', ('inc_api_approve', 'AWAITING_APPROVAL', 'EXECUTING_FIX', 'Proposed fix approved (token: apr_test_api_token)', '2026-07-04T19:40:06.092146+00:00'))
+operation functools.partial(<built-in method execute of sqlite3.Cursor object at 0x000002426B84C5C0>, 'INSERT INTO state_transitions (incident_id, from_state, to_state, reason, transitioned_at) VALUES (?, ?, ?, ?, ?)', ('inc_api_approve', 'AWAITING_APPROVAL', 'EXECUTING_FIX', 'Proposed fix approved (token: apr_test_api_token)', '2026-07-04T19:40:06.092146+00:00')) completed
+executing functools.partial(<built-in method close of sqlite3.Cursor object at 0x000002426B84C5C0>)
+operation functools.partial(<built-in method close of sqlite3.Cursor object at 0x000002426B84C5C0>) completed
+executing functools.partial(<built-in method cursor of sqlite3.Connection object at 0x000002426B791F30>)
+operation functools.partial(<built-in method cursor of sqlite3.Connection object at 0x000002426B791F30>) completed
+executing functools.partial(<built-in method execute of sqlite3.Cursor object at 0x000002426B84DA40>, 'INSERT INTO tool_calls (id, incident_id, tool_name, kind, params_json, result_json, success, approval_token, started_at, duration_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', ('tc_71cf92', 'inc_api_approve', 'restart_container', 'write', '{"container_name": "target_backend"}', '{"status": "restarted", "container_name": "target_backend"}', 1, 'apr_test_api_token', '2026-07-04T19:40:06.092146+00:00', 0))
+operation functools.partial(<built-in method execute of sqlite3.Cursor object at 0x000002426B84DA40>, 'INSERT INTO tool_calls (id, incident_id, tool_name, kind, params_json, result_json, success, approval_token, started_at, duration_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', ('tc_71cf92', 'inc_api_approve', 'restart_container', 'write', '{"container_name": "target_backend"}', '{"status": "restarted", "container_name": "target_backend"}', 1, 'apr_test_api_token', '2026-07-04T19:40:06.092146+00:00', 0)) completed
+executing functools.partial(<built-in method close of sqlite3.Cursor object at 0x000002426B84DA40>)
+operation functools.partial(<built-in method close of sqlite3.Cursor object at 0x000002426B84DA40>) completed
+executing functools.partial(<built-in method cursor of sqlite3.Connection object at 0x000002426B791F30>)
+operation functools.partial(<built-in method cursor of sqlite3.Connection object at 0x000002426B791F30>) completed
+executing functools.partial(<built-in method execute of sqlite3.Cursor object at 0x000002426B84CD40>, 'SELECT incidents.id, incidents.goal, incidents.context_json, incidents.state, incidents.created_at, incidents.updated_at, incidents.resolved_at \nFROM incidents \nWHERE incidents.id = ?', ('inc_api_approve',))
+operation functools.partial(<built-in method execute of sqlite3.Cursor object at 0x000002426B84CD40>, 'SELECT incidents.id, incidents.goal, incidents.context_json, incidents.state, incidents.created_at, incidents.updated_at, incidents.resolved_at \nFROM incidents \nWHERE incidents.id = ?', ('inc_api_approve',)) completed
+executing functools.partial(<built-in method fetchall of sqlite3.Cursor object at 0x000002426B84CD40>)
+operation functools.partial(<built-in method fetchall of sqlite3.Cursor object at 0x000002426B84CD40>) completed
+executing functools.partial(<built-in method close of sqlite3.Cursor object at 0x000002426B84CD40>)
+2026-07-04T19:40:06.104401Z [info     ] incident.state_transitioned    [app.orchestrator.state_machine] from_state=EXECUTING_FIX incident_id=inc_api_approve reason='Executed fix: restart_container. Success=True' to_state=VERIFYING
+operation functools.partial(<built-in method close of sqlite3.Cursor object at 0x000002426B84CD40>) completed
+executing functools.partial(<built-in method cursor of sqlite3.Connection object at 0x000002426B791F30>)
+operation functools.partial(<built-in method cursor of sqlite3.Connection object at 0x000002426B791F30>) completed
+executing functools.partial(<built-in method execute of sqlite3.Cursor object at 0x000002426B823640>, 'UPDATE incidents SET state=?, updated_at=? WHERE incidents.id = ?', ('VERIFYING', '2026-07-04T19:40:06.104401+00:00', 'inc_api_approve'))
+operation functools.partial(<built-in method execute of sqlite3.Cursor object at 0x000002426B823640>, 'UPDATE incidents SET state=?, updated_at=? WHERE incidents.id = ?', ('VERIFYING', '2026-07-04T19:40:06.104401+00:00', 'inc_api_approve')) completed
+executing functools.partial(<built-in method close of sqlite3.Cursor object at 0x000002426B823640>)
+operation functools.partial(<built-in method close of sqlite3.Cursor object at 0x000002426B823640>) completed
+executing functools.partial(<built-in method cursor of sqlite3.Connection object at 0x000002426B791F30>)
+operation functools.partial(<built-in method cursor of sqlite3.Connection object at 0x000002426B791F30>) completed
+executing functools.partial(<built-in method execute of sqlite3.Cursor object at 0x000002426B821E40>, 'INSERT INTO state_transitions (incident_id, from_state, to_state, reason, transitioned_at) VALUES (?, ?, ?, ?, ?)', ('inc_api_approve', 'EXECUTING_FIX', 'VERIFYING', 'Executed fix: restart_container. Success=True', '2026-07-04T19:40:06.104401+00:00'))
+operation functools.partial(<built-in method execute of sqlite3.Cursor object at 0x000002426B821E40>, 'INSERT INTO state_transitions (incident_id, from_state, to_state, reason, transitioned_at) VALUES (?, ?, ?, ?, ?)', ('inc_api_approve', 'EXECUTING_FIX', 'VERIFYING', 'Executed fix: restart_container. Success=True', '2026-07-04T19:40:06.104401+00:00')) completed
+executing functools.partial(<built-in method close of sqlite3.Cursor object at 0x000002426B821E40>)
+operation functools.partial(<built-in method close of sqlite3.Cursor object at 0x000002426B821E40>) completed
+executing functools.partial(<built-in method commit of sqlite3.Connection object at 0x000002426B791F30>)
+operation functools.partial(<built-in method commit of sqlite3.Connection object at 0x000002426B791F30>) completed
+executing functools.partial(<built-in method rollback of sqlite3.Connection object at 0x000002426B791F30>)
+HTTP Request: POST http://test/incidents/inc_api_approve/approve "HTTP/1.1 200 OK"
+operation functools.partial(<built-in method rollback of sqlite3.Connection object at 0x000002426B791F30>) completed
+------------------------------ Captured log call ------------------------------
+DEBUG    aiosqlite:core.py:62 executing functools.partial(<built-in method cursor of sqlite3.Connection object at 0x000002426B77A2F0>)
+DEBUG    aiosqlite:core.py:67 operation functools.partial(<built-in method cursor of sqlite3.Connection object at 0x000002426B77A2F0>) completed
+DEBUG    aiosqlite:core.py:62 executing functools.partial(<built-in method execute of sqlite3.Cursor object at 0x000002426B803040>, 'INSERT INTO incidents (id, goal, context_json, state, created_at, updated_at, resolved_at) VALUES (?, ?, ?, ?, ?, ?, ?)', ('inc_api_approve', 'test api approve', None, 'AWAITING_APPROVAL', '2026-07-03T10:15:00Z', '2026-07-03T10:15:00Z', None))
+DEBUG    aiosqlite:core.py:67 operation functools.partial(<built-in method execute of sqlite3.Cursor object at 0x000002426B803040>, 'INSERT INTO incidents (id, goal, context_json, state, created_at, updated_at, resolved_at) VALUES (?, ?, ?, ?, ?, ?, ?)', ('inc_api_approve', 'test api approve', None, 'AWAITING_APPROVAL', '2026-07-03T10:15:00Z', '2026-07-03T10:15:00Z', None)) completed
+DEBUG    aiosqlite:core.py:62 executing functools.partial(<built-in method close of sqlite3.Cursor object at 0x000002426B803040>)
+DEBUG    aiosqlite:core.py:67 operation functools.partial(<built-in method close of sqlite3.Cursor object at 0x000002426B803040>) completed
+DEBUG    aiosqlite:core.py:62 executing functools.partial(<built-in method cursor of sqlite3.Connection object at 0x000002426B77A2F0>)
+DEBUG    aiosqlite:core.py:67 operation functools.partial(<built-in method cursor of sqlite3.Connection object at 0x000002426B77A2F0>) completed
+DEBUG    aiosqlite:core.py:62 executing functools.partial(<built-in method execute of sqlite3.Cursor object at 0x000002426B8207C0>, 'INSERT INTO approvals (token, incident_id, tool_name, params_hash, params_json, decision, expected_outcome, issued_at, expires_at, decided_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', ('apr_test_api_token', 'inc_api_approve', 'restart_container', '44f0361fb894876c42951545ceb66db31151ff5a8983d2bdef5670f6807657c0', '{"container_name": "target_backend"}', None, None, '2026-07-04T19:40:06.083138+00:00', '2099-07-03T10:15:00Z', None))
+DEBUG    aiosqlite:core.py:67 operation functools.partial(<built-in method execute of sqlite3.Cursor object at 0x000002426B8207C0>, 'INSERT INTO approvals (token, incident_id, tool_name, params_hash, params_json, decision, expected_outcome, issued_at, expires_at, decided_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', ('apr_test_api_token', 'inc_api_approve', 'restart_container', '44f0361fb894876c42951545ceb66db31151ff5a8983d2bdef5670f6807657c0', '{"container_name": "target_backend"}', None, None, '2026-07-04T19:40:06.083138+00:00', '2099-07-03T10:15:00Z', None)) completed
+DEBUG    aiosqlite:core.py:62 executing functools.partial(<built-in method close of sqlite3.Cursor object at 0x000002426B8207C0>)
+DEBUG    aiosqlite:core.py:67 operation functools.partial(<built-in method close of sqlite3.Cursor object at 0x000002426B8207C0>) completed
+DEBUG    aiosqlite:core.py:62 executing functools.partial(<built-in method commit of sqlite3.Connection object at 0x000002426B77A2F0>)
+DEBUG    aiosqlite:core.py:67 operation functools.partial(<built-in method commit of sqlite3.Connection object at 0x000002426B77A2F0>) completed
+DEBUG    aiosqlite:core.py:62 executing functools.partial(<built-in method rollback of sqlite3.Connection object at 0x000002426B77A2F0>)
+DEBUG    aiosqlite:core.py:67 operation functools.partial(<built-in method rollback of sqlite3.Connection object at 0x000002426B77A2F0>) completed
+DEBUG    aiosqlite:core.py:62 executing functools.partial(<built-in method cursor of sqlite3.Connection object at 0x000002426B791F30>)
+DEBUG    aiosqlite:core.py:67 operation functools.partial(<built-in method cursor of sqlite3.Connection object at 0x000002426B791F30>) completed
+DEBUG    aiosqlite:core.py:62 executing functools.partial(<built-in method execute of sqlite3.Cursor object at 0x000002426B820840>, 'SELECT incidents.id, incidents.goal, incidents.context_json, incidents.state, incidents.created_at, incidents.updated_at, incidents.resolved_at \nFROM incidents \nWHERE incidents.id = ?', ('inc_api_approve',))
+DEBUG    aiosqlite:core.py:67 operation functools.partial(<built-in method execute of sqlite3.Cursor object at 0x000002426B820840>, 'SELECT incidents.id, incidents.goal, incidents.context_json, incidents.state, incidents.created_at, incidents.updated_at, incidents.resolved_at \nFROM incidents \nWHERE incidents.id = ?', ('inc_api_approve',)) completed
+DEBUG    aiosqlite:core.py:62 executing functools.partial(<built-in method fetchall of sqlite3.Cursor object at 0x000002426B820840>)
+DEBUG    aiosqlite:core.py:67 operation functools.partial(<built-in method fetchall of sqlite3.Cursor object at 0x000002426B820840>) completed
+DEBUG    aiosqlite:core.py:62 executing functools.partial(<built-in method close of sqlite3.Cursor object at 0x000002426B820840>)
+DEBUG    aiosqlite:core.py:67 operation functools.partial(<built-in method close of sqlite3.Cursor object at 0x000002426B820840>) completed
+INFO     app.orchestrator.orchestrator:orchestrator.py:85 {'incident_id': 'inc_api_approve', 'state': 'AWAITING_APPROVAL', 'event': 'orchestrator.resumed', 'level': 'info', 'logger': 'app.orchestrator.orchestrator', 'timestamp': '2026-07-04T19:40:06.092146Z'}
+DEBUG    aiosqlite:core.py:62 executing functools.partial(<built-in method cursor of sqlite3.Connection object at 0x000002426B791F30>)
+DEBUG    aiosqlite:core.py:67 operation functools.partial(<built-in method cursor of sqlite3.Connection object at 0x000002426B791F30>) completed
+DEBUG    aiosqlite:core.py:62 executing functools.partial(<built-in method execute of sqlite3.Cursor object at 0x000002426B820D40>, 'SELECT approvals.token, approvals.incident_id, approvals.tool_name, approvals.params_hash, approvals.params_json, approvals.decision, approvals.expected_outcome, approvals.issued_at, approvals.expires_at, approvals.decided_at \nFROM approvals \nWHERE approvals.token = ?', ('apr_test_api_token',))
+DEBUG    aiosqlite:core.py:67 operation functools.partial(<built-in method execute of sqlite3.Cursor object at 0x000002426B820D40>, 'SELECT approvals.token, approvals.incident_id, approvals.tool_name, approvals.params_hash, approvals.params_json, approvals.decision, approvals.expected_outcome, approvals.issued_at, approvals.expires_at, approvals.decided_at \nFROM approvals \nWHERE approvals.token = ?', ('apr_test_api_token',)) completed
+DEBUG    aiosqlite:core.py:62 executing functools.partial(<built-in method fetchall of sqlite3.Cursor object at 0x000002426B820D40>)
+DEBUG    aiosqlite:core.py:67 operation functools.partial(<built-in method fetchall of sqlite3.Cursor object at 0x000002426B820D40>) completed
+DEBUG    aiosqlite:core.py:62 executing functools.partial(<built-in method close of sqlite3.Cursor object at 0x000002426B820D40>)
+DEBUG    aiosqlite:core.py:67 operation functools.partial(<built-in method close of sqlite3.Cursor object at 0x000002426B820D40>) completed
+DEBUG    aiosqlite:core.py:62 executing functools.partial(<built-in method cursor of sqlite3.Connection object at 0x000002426B791F30>)
+DEBUG    aiosqlite:core.py:67 operation functools.partial(<built-in method cursor of sqlite3.Connection object at 0x000002426B791F30>) completed
+DEBUG    aiosqlite:core.py:62 executing functools.partial(<built-in method execute of sqlite3.Cursor object at 0x000002426B823F40>, 'SELECT approvals.token, approvals.incident_id, approvals.tool_name, approvals.params_hash, approvals.params_json, approvals.decision, approvals.expected_outcome, approvals.issued_at, approvals.expires_at, approvals.decided_at \nFROM approvals \nWHERE approvals.token = ?', ('apr_test_api_token',))
+DEBUG    aiosqlite:core.py:67 operation functools.partial(<built-in method execute of sqlite3.Cursor object at 0x000002426B823F40>, 'SELECT approvals.token, approvals.incident_id, approvals.tool_name, approvals.params_hash, approvals.params_json, approvals.decision, approvals.expected_outcome, approvals.issued_at, approvals.expires_at, approvals.decided_at \nFROM approvals \nWHERE approvals.token = ?', ('apr_test_api_token',)) completed
+DEBUG    aiosqlite:core.py:62 executing functools.partial(<built-in method fetchall of sqlite3.Cursor object at 0x000002426B823F40>)
+DEBUG    aiosqlite:core.py:67 operation functools.partial(<built-in method fetchall of sqlite3.Cursor object at 0x000002426B823F40>) completed
+DEBUG    aiosqlite:core.py:62 executing functools.partial(<built-in method close of sqlite3.Cursor object at 0x000002426B823F40>)
+DEBUG    aiosqlite:core.py:67 operation functools.partial(<built-in method close of sqlite3.Cursor object at 0x000002426B823F40>) completed
+DEBUG    aiosqlite:core.py:62 executing functools.partial(<built-in method cursor of sqlite3.Connection object at 0x000002426B791F30>)
+DEBUG    aiosqlite:core.py:67 operation functools.partial(<built-in method cursor of sqlite3.Connection object at 0x000002426B791F30>) completed
+DEBUG    aiosqlite:core.py:62 executing functools.partial(<built-in method execute of sqlite3.Cursor object at 0x000002426B84C2C0>, 'SELECT approvals.token, approvals.incident_id, approvals.tool_name, approvals.params_hash, approvals.params_json, approvals.decision, approvals.expected_outcome, approvals.issued_at, approvals.expires_at, approvals.decided_at \nFROM approvals \nWHERE approvals.token = ?', ('apr_test_api_token',))
+DEBUG    aiosqlite:core.py:67 operation functools.partial(<built-in method execute of sqlite3.Cursor object at 0x000002426B84C2C0>, 'SELECT approvals.token, approvals.incident_id, approvals.tool_name, approvals.params_hash, approvals.params_json, approvals.decision, approvals.expected_outcome, approvals.issued_at, approvals.expires_at, approvals.decided_at \nFROM approvals \nWHERE approvals.token = ?', ('apr_test_api_token',)) completed
+DEBUG    aiosqlite:core.py:62 executing functools.partial(<built-in method fetchall of sqlite3.Cursor object at 0x000002426B84C2C0>)
+DEBUG    aiosqlite:core.py:67 operation functools.partial(<built-in method fetchall of sqlite3.Cursor object at 0x000002426B84C2C0>) completed
+DEBUG    aiosqlite:core.py:62 executing functools.partial(<built-in method close of sqlite3.Cursor object at 0x000002426B84C2C0>)
+DEBUG    aiosqlite:core.py:67 operation functools.partial(<built-in method close of sqlite3.Cursor object at 0x000002426B84C2C0>) completed
+DEBUG    aiosqlite:core.py:62 executing functools.partial(<built-in method cursor of sqlite3.Connection object at 0x000002426B791F30>)
+DEBUG    aiosqlite:core.py:67 operation functools.partial(<built-in method cursor of sqlite3.Connection object at 0x000002426B791F30>) completed
+DEBUG    aiosqlite:core.py:62 executing functools.partial(<built-in method execute of sqlite3.Cursor object at 0x000002426B823540>, 'UPDATE approvals SET decision=?, decided_at=? WHERE approvals.token = ?', ('approved', '2026-07-04T19:40:06.092146+00:00', 'apr_test_api_token'))
+DEBUG    aiosqlite:core.py:67 operation functools.partial(<built-in method execute of sqlite3.Cursor object at 0x000002426B823540>, 'UPDATE approvals SET decision=?, decided_at=? WHERE approvals.token = ?', ('approved', '2026-07-04T19:40:06.092146+00:00', 'apr_test_api_token')) completed
+DEBUG    aiosqlite:core.py:62 executing functools.partial(<built-in method close of sqlite3.Cursor object at 0x000002426B823540>)
+DEBUG    aiosqlite:core.py:67 operation functools.partial(<built-in method close of sqlite3.Cursor object at 0x000002426B823540>) completed
+DEBUG    aiosqlite:core.py:62 executing functools.partial(<built-in method cursor of sqlite3.Connection object at 0x000002426B791F30>)
+DEBUG    aiosqlite:core.py:67 operation functools.partial(<built-in method cursor of sqlite3.Connection object at 0x000002426B791F30>) completed
+DEBUG    aiosqlite:core.py:62 executing functools.partial(<built-in method execute of sqlite3.Cursor object at 0x000002426B823340>, 'SELECT incidents.id, incidents.goal, incidents.context_json, incidents.state, incidents.created_at, incidents.updated_at, incidents.resolved_at \nFROM incidents \nWHERE incidents.id = ?', ('inc_api_approve',))
+DEBUG    aiosqlite:core.py:67 operation functools.partial(<built-in method execute of sqlite3.Cursor object at 0x000002426B823340>, 'SELECT incidents.id, incidents.goal, incidents.context_json, incidents.state, incidents.created_at, incidents.updated_at, incidents.resolved_at \nFROM incidents \nWHERE incidents.id = ?', ('inc_api_approve',)) completed
+DEBUG    aiosqlite:core.py:62 executing functools.partial(<built-in method fetchall of sqlite3.Cursor object at 0x000002426B823340>)
+DEBUG    aiosqlite:core.py:67 operation functools.partial(<built-in method fetchall of sqlite3.Cursor object at 0x000002426B823340>) completed
+DEBUG    aiosqlite:core.py:62 executing functools.partial(<built-in method close of sqlite3.Cursor object at 0x000002426B823340>)
+INFO     app.orchestrator.state_machine:state_machine.py:148 {'incident_id': 'inc_api_approve', 'from_state': 'AWAITING_APPROVAL', 'to_state': 'EXECUTING_FIX', 'reason': 'Proposed fix approved (token: apr_test_api_token)', 'event': 'incident.state_transitioned', 'level': 'info', 'logger': 'app.orchestrator.state_machine', 'timestamp': '2026-07-04T19:40:06.092146Z'}
+DEBUG    aiosqlite:core.py:67 operation functools.partial(<built-in method close of sqlite3.Cursor object at 0x000002426B823340>) completed
+INFO     app.tools.base:base.py:80 {'tool': 'restart_container', 'params': {'container_name': 'target_backend'}, 'event': 'tool_call.started', 'level': 'info', 'logger': 'app.tools.base', 'timestamp': '2026-07-04T19:40:06.092146Z'}
+INFO     app.tools.base:base.py:94 {'tool': 'restart_container', 'success': True, 'duration_ms': 0, 'event': 'tool_call.completed', 'level': 'info', 'logger': 'app.tools.base', 'timestamp': '2026-07-04T19:40:06.092146Z'}
+INFO     app.orchestrator.executor:executor.py:89 {'incident_id': 'inc_api_approve', 'tool_call_id': 'tc_71cf92', 'tool_name': 'restart_container', 'success': True, 'duration_ms': 0, 'event': 'executor.step_executed', 'level': 'info', 'logger': 'app.orchestrator.executor', 'timestamp': '2026-07-04T19:40:06.092146Z'}
+DEBUG    aiosqlite:core.py:62 executing functools.partial(<built-in method cursor of sqlite3.Connection object at 0x000002426B791F30>)
+DEBUG    aiosqlite:core.py:67 operation functools.partial(<built-in method cursor of sqlite3.Connection object at 0x000002426B791F30>) completed
+DEBUG    aiosqlite:core.py:62 executing functools.partial(<built-in method execute of sqlite3.Cursor object at 0x000002426B84C740>, 'UPDATE incidents SET state=?, updated_at=? WHERE incidents.id = ?', ('EXECUTING_FIX', '2026-07-04T19:40:06.092146+00:00', 'inc_api_approve'))
+DEBUG    aiosqlite:core.py:67 operation functools.partial(<built-in method execute of sqlite3.Cursor object at 0x000002426B84C740>, 'UPDATE incidents SET state=?, updated_at=? WHERE incidents.id = ?', ('EXECUTING_FIX', '2026-07-04T19:40:06.092146+00:00', 'inc_api_approve')) completed
+DEBUG    aiosqlite:core.py:62 executing functools.partial(<built-in method close of sqlite3.Cursor object at 0x000002426B84C740>)
+DEBUG    aiosqlite:core.py:67 operation functools.partial(<built-in method close of sqlite3.Cursor object at 0x000002426B84C740>) completed
+DEBUG    aiosqlite:core.py:62 executing functools.partial(<built-in method cursor of sqlite3.Connection object at 0x000002426B791F30>)
+DEBUG    aiosqlite:core.py:67 operation functools.partial(<built-in method cursor of sqlite3.Connection object at 0x000002426B791F30>) completed
+DEBUG    aiosqlite:core.py:62 executing functools.partial(<built-in method execute of sqlite3.Cursor object at 0x000002426B84C5C0>, 'INSERT INTO state_transitions (incident_id, from_state, to_state, reason, transitioned_at) VALUES (?, ?, ?, ?, ?)', ('inc_api_approve', 'AWAITING_APPROVAL', 'EXECUTING_FIX', 'Proposed fix approved (token: apr_test_api_token)', '2026-07-04T19:40:06.092146+00:00'))
+DEBUG    aiosqlite:core.py:67 operation functools.partial(<built-in method execute of sqlite3.Cursor object at 0x000002426B84C5C0>, 'INSERT INTO state_transitions (incident_id, from_state, to_state, reason, transitioned_at) VALUES (?, ?, ?, ?, ?)', ('inc_api_approve', 'AWAITING_APPROVAL', 'EXECUTING_FIX', 'Proposed fix approved (token: apr_test_api_token)', '2026-07-04T19:40:06.092146+00:00')) completed
+DEBUG    aiosqlite:core.py:62 executing functools.partial(<built-in method close of sqlite3.Cursor object at 0x000002426B84C5C0>)
+DEBUG    aiosqlite:core.py:67 operation functools.partial(<built-in method close of sqlite3.Cursor object at 0x000002426B84C5C0>) completed
+DEBUG    aiosqlite:core.py:62 executing functools.partial(<built-in method cursor of sqlite3.Connection object at 0x000002426B791F30>)
+DEBUG    aiosqlite:core.py:67 operation functools.partial(<built-in method cursor of sqlite3.Connection object at 0x000002426B791F30>) completed
+DEBUG    aiosqlite:core.py:62 executing functools.partial(<built-in method execute of sqlite3.Cursor object at 0x000002426B84DA40>, 'INSERT INTO tool_calls (id, incident_id, tool_name, kind, params_json, result_json, success, approval_token, started_at, duration_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', ('tc_71cf92', 'inc_api_approve', 'restart_container', 'write', '{"container_name": "target_backend"}', '{"status": "restarted", "container_name": "target_backend"}', 1, 'apr_test_api_token', '2026-07-04T19:40:06.092146+00:00', 0))
+DEBUG    aiosqlite:core.py:67 operation functools.partial(<built-in method execute of sqlite3.Cursor object at 0x000002426B84DA40>, 'INSERT INTO tool_calls (id, incident_id, tool_name, kind, params_json, result_json, success, approval_token, started_at, duration_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', ('tc_71cf92', 'inc_api_approve', 'restart_container', 'write', '{"container_name": "target_backend"}', '{"status": "restarted", "container_name": "target_backend"}', 1, 'apr_test_api_token', '2026-07-04T19:40:06.092146+00:00', 0)) completed
+DEBUG    aiosqlite:core.py:62 executing functools.partial(<built-in method close of sqlite3.Cursor object at 0x000002426B84DA40>)
+DEBUG    aiosqlite:core.py:67 operation functools.partial(<built-in method close of sqlite3.Cursor object at 0x000002426B84DA40>) completed
+DEBUG    aiosqlite:core.py:62 executing functools.partial(<built-in method cursor of sqlite3.Connection object at 0x000002426B791F30>)
+DEBUG    aiosqlite:core.py:67 operation functools.partial(<built-in method cursor of sqlite3.Connection object at 0x000002426B791F30>) completed
+DEBUG    aiosqlite:core.py:62 executing functools.partial(<built-in method execute of sqlite3.Cursor object at 0x000002426B84CD40>, 'SELECT incidents.id, incidents.goal, incidents.context_json, incidents.state, incidents.created_at, incidents.updated_at, incidents.resolved_at \nFROM incidents \nWHERE incidents.id = ?', ('inc_api_approve',))
+DEBUG    aiosqlite:core.py:67 operation functools.partial(<built-in method execute of sqlite3.Cursor object at 0x000002426B84CD40>, 'SELECT incidents.id, incidents.goal, incidents.context_json, incidents.state, incidents.created_at, incidents.updated_at, incidents.resolved_at \nFROM incidents \nWHERE incidents.id = ?', ('inc_api_approve',)) completed
+DEBUG    aiosqlite:core.py:62 executing functools.partial(<built-in method fetchall of sqlite3.Cursor object at 0x000002426B84CD40>)
+DEBUG    aiosqlite:core.py:67 operation functools.partial(<built-in method fetchall of sqlite3.Cursor object at 0x000002426B84CD40>) completed
+DEBUG    aiosqlite:core.py:62 executing functools.partial(<built-in method close of sqlite3.Cursor object at 0x000002426B84CD40>)
+INFO     app.orchestrator.state_machine:state_machine.py:148 {'incident_id': 'inc_api_approve', 'from_state': 'EXECUTING_FIX', 'to_state': 'VERIFYING', 'reason': 'Executed fix: restart_container. Success=True', 'event': 'incident.state_transitioned', 'level': 'info', 'logger': 'app.orchestrator.state_machine', 'timestamp': '2026-07-04T19:40:06.104401Z'}
+DEBUG    aiosqlite:core.py:67 operation functools.partial(<built-in method close of sqlite3.Cursor object at 0x000002426B84CD40>) completed
+DEBUG    aiosqlite:core.py:62 executing functools.partial(<built-in method cursor of sqlite3.Connection object at 0x000002426B791F30>)
+DEBUG    aiosqlite:core.py:67 operation functools.partial(<built-in method cursor of sqlite3.Connection object at 0x000002426B791F30>) completed
+DEBUG    aiosqlite:core.py:62 executing functools.partial(<built-in method execute of sqlite3.Cursor object at 0x000002426B823640>, 'UPDATE incidents SET state=?, updated_at=? WHERE incidents.id = ?', ('VERIFYING', '2026-07-04T19:40:06.104401+00:00', 'inc_api_approve'))
+DEBUG    aiosqlite:core.py:67 operation functools.partial(<built-in method execute of sqlite3.Cursor object at 0x000002426B823640>, 'UPDATE incidents SET state=?, updated_at=? WHERE incidents.id = ?', ('VERIFYING', '2026-07-04T19:40:06.104401+00:00', 'inc_api_approve')) completed
+DEBUG    aiosqlite:core.py:62 executing functools.partial(<built-in method close of sqlite3.Cursor object at 0x000002426B823640>)
+DEBUG    aiosqlite:core.py:67 operation functools.partial(<built-in method close of sqlite3.Cursor object at 0x000002426B823640>) completed
+DEBUG    aiosqlite:core.py:62 executing functools.partial(<built-in method cursor of sqlite3.Connection object at 0x000002426B791F30>)
+DEBUG    aiosqlite:core.py:67 operation functools.partial(<built-in method cursor of sqlite3.Connection object at 0x000002426B791F30>) completed
+DEBUG    aiosqlite:core.py:62 executing functools.partial(<built-in method execute of sqlite3.Cursor object at 0x000002426B821E40>, 'INSERT INTO state_transitions (incident_id, from_state, to_state, reason, transitioned_at) VALUES (?, ?, ?, ?, ?)', ('inc_api_approve', 'EXECUTING_FIX', 'VERIFYING', 'Executed fix: restart_container. Success=True', '2026-07-04T19:40:06.104401+00:00'))
+DEBUG    aiosqlite:core.py:67 operation functools.partial(<built-in method execute of sqlite3.Cursor object at 0x000002426B821E40>, 'INSERT INTO state_transitions (incident_id, from_state, to_state, reason, transitioned_at) VALUES (?, ?, ?, ?, ?)', ('inc_api_approve', 'EXECUTING_FIX', 'VERIFYING', 'Executed fix: restart_container. Success=True', '2026-07-04T19:40:06.104401+00:00')) completed
+DEBUG    aiosqlite:core.py:62 executing functools.partial(<built-in method close of sqlite3.Cursor object at 0x000002426B821E40>)
+DEBUG    aiosqlite:core.py:67 operation functools.partial(<built-in method close of sqlite3.Cursor object at 0x000002426B821E40>) completed
+DEBUG    aiosqlite:core.py:62 executing functools.partial(<built-in method commit of sqlite3.Connection object at 0x000002426B791F30>)
+DEBUG    aiosqlite:core.py:67 operation functools.partial(<built-in method commit of sqlite3.Connection object at 0x000002426B791F30>) completed
+DEBUG    aiosqlite:core.py:62 executing functools.partial(<built-in method rollback of sqlite3.Connection object at 0x000002426B791F30>)
+INFO     httpx:_client.py:1740 HTTP Request: POST http://test/incidents/inc_api_approve/approve "HTTP/1.1 200 OK"
+DEBUG    aiosqlite:core.py:67 operation functools.partial(<built-in method rollback of sqlite3.Connection object at 0x000002426B791F30>) completed
+-------------------------- Captured stderr teardown ---------------------------
+2026-07-04T19:40:06.247315Z [info     ] warden.shutting_down           [warden.main]
+executing functools.partial(<built-in method close of sqlite3.Connection object at 0x000002426B791F30>)
+operation functools.partial(<built-in method close of sqlite3.Connection object at 0x000002426B791F30>) completed
+executing <function Connection.stop.<locals>.close_and_stop at 0x000002426B80C400>
+operation <function Connection.stop.<locals>.close_and_stop at 0x000002426B80C400> completed
+Database engine disposed      
+2026-07-04T19:40:06.247315Z [info     ] warden.stopped                 [warden.main]
+---------------------------- Captured log teardown ----------------------------
+INFO     warden.main:main.py:92 {'event': 'warden.shutting_down', 'level': 'info', 'logger': 'warden.main', 'timestamp': '2026-07-04T19:40:06.247315Z'}
+DEBUG    aiosqlite:core.py:62 executing functools.partial(<built-in method close of sqlite3.Connection object at 0x000002426B791F30>)
+DEBUG    aiosqlite:core.py:67 operation functools.partial(<built-in method close of sqlite3.Connection object at 0x000002426B791F30>) completed
+DEBUG    aiosqlite:core.py:62 executing <function Connection.stop.<locals>.close_and_stop at 0x000002426B80C400>
+DEBUG    aiosqlite:core.py:67 operation <function Connection.stop.<locals>.close_and_stop at 0x000002426B80C400> completed
+INFO     app.db.session:session.py:81 Database engine disposed
+INFO     warden.main:main.py:98 {'event': 'warden.stopped', 'level': 'info', 'logger': 'warden.main', 'timestamp': '2026-07-04T19:40:06.247315Z'}
+=========================== short test summary info ===========================
+FAILED tests/unit/test_approval_api.py::test_approve_incident_success - AssertionError: assert 'VERIFYING' == 'RESOLVED'
+  
+  - RESOLVED
+  + VERIFYING
+========================= 1 failed, 3 passed in 0.63s =========================

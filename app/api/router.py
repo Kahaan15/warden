@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
+from app.api.approvals import router as approvals_router
 from app.api.health import router as health_router
 from app.api.incidents import router as incidents_router
 
@@ -21,5 +22,4 @@ api_router.include_router(incidents_router, prefix="/incidents", tags=["incident
 
 
 # ── Week 5+: approval gate ──
-# from app.api.approvals import router as approvals_router
-# api_router.include_router(approvals_router)
+api_router.include_router(approvals_router, tags=["approvals"])

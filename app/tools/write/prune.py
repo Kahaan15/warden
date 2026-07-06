@@ -25,7 +25,4 @@ class DockerPruneTool(BaseTool):
         self.docker_client = docker_client
 
     async def run_impl(self, params: DockerPruneInput) -> dict[str, typing.Any]:
-        return {
-            "status": "skipped",
-            "message": "Write tools require approval and are stubbed out for Week 2.",
-        }
+        return await self.docker_client.prune()

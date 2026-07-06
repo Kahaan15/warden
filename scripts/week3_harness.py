@@ -67,7 +67,7 @@ async def main() -> None:
         print(f"Tool Success: {read_result.success}, duration: {read_result.duration_ms}ms")
 
         print("Proposing fix action...")
-        await orchestrator.propose_fix(
+        token = await orchestrator.propose_fix(
             tool_name="restart_container",
             params={"container_name": "target_backend-api"},
             blast_radius="single container restart, ~3s downtime",
@@ -94,7 +94,7 @@ async def main() -> None:
         assert resumed_state == IncidentState.AWAITING_APPROVAL
 
         print("Approving the proposed action...")
-        await new_orchestrator.approve()
+        await new_orchestrator.approve(token)
         print(f"Current State: {new_orchestrator.current_state}")
 
         print("Executing approved write tool fix (restart_container)...")

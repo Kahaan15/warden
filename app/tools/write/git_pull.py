@@ -21,7 +21,4 @@ class GitPullTool(BaseTool):
     )
 
     async def run_impl(self, params: GitPullInput) -> dict[str, typing.Any]:
-        return {
-            "status": "skipped",
-            "message": "Write tools require approval and are stubbed out for Week 2.",
-        }
+        raise NotImplementedError("git_pull tool is not implemented for Week 5.")

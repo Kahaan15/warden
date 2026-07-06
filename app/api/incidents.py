@@ -73,11 +73,23 @@ class HypothesisResponse(BaseModel):
     created_at: str
 
 
+class PendingApprovalResponse(BaseModel):
+    """Pending approval details."""
+
+    approval_token: str
+    tool_name: str
+    params_json: str
+    expires_at: str
+    issued_at: str
+    expected_outcome: str | None = None
+
+
 class IncidentDetailResponse(IncidentResponse):
     """Detailed incident representation, including complete audit trails."""
 
     state_history: list[StateTransitionResponse]
     tool_calls: list[ToolCallResponse]
+    pending_approval: PendingApprovalResponse | None = None
 
 
 # ── Handlers ─────────────────────────────────────────────────
@@ -139,6 +151,18 @@ async def get_incident(
 
     state_history = await crud.get_state_history(session, incident_id)
     tool_calls = await crud.get_tool_call_history(session, incident_id)
+    approval_rec = await crud.get_pending_approval(session, incident_id)
+
+    pending = None
+    if approval_rec:
+        pending = PendingApprovalResponse(
+            approval_token=approval_rec.token,
+            tool_name=approval_rec.tool_name,
+            params_json=approval_rec.params_json,
+            expires_at=approval_rec.expires_at,
+            issued_at=approval_rec.issued_at,
+            expected_outcome=approval_rec.expected_outcome,
+        )
 
     return IncidentDetailResponse(
         incident_id=incident.id,
@@ -167,6 +191,7 @@ async def get_incident(
             )
             for tc in tool_calls
         ],
+        pending_approval=pending,
     )
 
 
@@ -229,3 +254,50 @@ async def get_incident_hypotheses(
         )
         for h in hypotheses
     ]
+
+
+class ReportResponse(BaseModel):
+    """Incident report response schema."""
+
+    incident_id: str
+    markdown: str
+    json_summary: dict[str, typing.Any]
+    generated_at: str
+
+
+@router.get(
+    "/{incident_id}/report",
+    response_model=ReportResponse,
+    summary="Get SRE incident postmortem report",
+)
+async def get_incident_report(
+    incident_id: str,
+    session: AsyncSession = Depends(get_session),
+) -> ReportResponse:
+    """Retrieve the compiled postmortem report for a completed SRE incident."""
+    incident = await crud.get_incident(session, incident_id)
+    if not incident:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Incident '{incident_id}' not found.",
+        )
+
+    report = await crud.get_report(session, incident_id)
+    if not report:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Report for incident '{incident_id}' has not been generated yet.",
+        )
+
+    import json
+    try:
+        summary_dict = json.loads(report.json_summary)
+    except Exception:
+        summary_dict = {}
+
+    return ReportResponse(
+        incident_id=report.incident_id,
+        markdown=report.markdown,
+        json_summary=summary_dict,
+        generated_at=report.generated_at,
+    )

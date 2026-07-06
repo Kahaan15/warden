@@ -83,3 +83,40 @@ async def test_list_incidents_with_state_filter(
     inv_data = response_inv.json()
     assert len(inv_data) == 1
     assert inv_data[0]["incident_id"] == inc2.id
+
+
+async def test_get_incident_report_success(
+    client: AsyncClient, test_session: AsyncSession
+) -> None:
+    """GET /incidents/{id}/report returns the persisted postmortem report."""
+    incident = await crud.create_incident(test_session, "incident for report test")
+    await test_session.commit()
+
+    import json
+    await crud.create_report(
+        session=test_session,
+        incident_id=incident.id,
+        markdown="# Test SRE Postmortem",
+        json_summary=json.dumps({"root_cause": "OOM memory crash test"}),
+    )
+    await test_session.commit()
+
+    response = await client.get(f"/incidents/{incident.id}/report")
+    assert response.status_code == 200
+    data = response.json()
+    assert data["incident_id"] == incident.id
+    assert data["markdown"] == "# Test SRE Postmortem"
+    assert data["json_summary"] == {"root_cause": "OOM memory crash test"}
+    assert "generated_at" in data
+
+
+async def test_get_incident_report_not_found(
+    client: AsyncClient, test_session: AsyncSession
+) -> None:
+    """GET /incidents/{id}/report returns 404 if no report exists yet."""
+    incident = await crud.create_incident(test_session, "incident without report test")
+    await test_session.commit()
+
+    response = await client.get(f"/incidents/{incident.id}/report")
+    assert response.status_code == 404
+    assert "has not been generated yet" in response.json()["detail"]

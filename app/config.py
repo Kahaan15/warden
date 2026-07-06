@@ -45,6 +45,7 @@ class WardenSettings(BaseSettings):
 
     # ── Auth (§17.2) ─────────────────────────────────────────
     api_token: str = "changeme-in-production"
+    approval_ttl_seconds: int = Field(default=900, ge=10, le=86400)
 
     # ── LLM (Week 4+ — used by agent layer) ──────────────────
     llm_model: str = "ollama:qwen2.5:7b"

@@ -84,6 +84,7 @@ class Executor:
             duration_ms=result.duration_ms,
         )
         self.session.add(tool_call)
+        result.data["tool_call_id"] = tool_call_id
 
         logger.info(
             "executor.step_executed",
