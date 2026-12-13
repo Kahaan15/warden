@@ -21,6 +21,9 @@ class RestartContainerTool(BaseTool):
         description="Restart a target managed container.",
         input_schema=RestartContainerInput,
         requires_approval=True,
+        # one container: up to RESTART_GRACE_SECONDS to stop, then start-up. The default 10s
+        # equalled Docker's own stop grace period, so slow shutdowns timed out.
+        timeout_seconds=60,
     )
 
     def __init__(self, docker_client: DockerClientWrapper):

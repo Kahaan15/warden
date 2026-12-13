@@ -184,3 +184,32 @@ async def test_memory_records_the_embedding_model_not_the_chat_model(
 
     assert memories[0].embedding_model == settings.embedding_model
     assert memories[0].embedding_model != settings.llm_model
+
+
+def test_restart_tools_outlast_dockers_stop_grace_period() -> None:
+    """A restart must not time out while Docker is still stopping the container.
+
+    With a 10s tool timeout and Docker's 10s stop grace period, a container slow
+    to shut down timed out in CI: the tool reported failure while Docker went on
+    to complete the restart, so the audit trail contradicted what happened.
+    """
+    from app.tools.docker_client import RESTART_GRACE_SECONDS
+    from app.tools.write.restart import RestartContainerTool
+    from app.tools.write.restart_service import RestartServiceTool
+
+    for tool in (RestartContainerTool, RestartServiceTool):
+        assert tool.spec.timeout_seconds >= RESTART_GRACE_SECONDS * 3, tool.spec.name
+
+
+async def test_restart_passes_an_explicit_grace_period() -> None:
+    """The stop grace period is set by Warden, not left to each container's config."""
+    from app.tools.docker_client import RESTART_GRACE_SECONDS
+
+    container = MagicMock()
+    container.restart = AsyncMock()
+    client = MagicMock()
+    client.containers.get = AsyncMock(return_value=container)
+
+    await _wrapper_with(client).restart_container("target_backend-api")
+
+    container.restart.assert_awaited_once_with(t=RESTART_GRACE_SECONDS)

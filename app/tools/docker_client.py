@@ -19,6 +19,12 @@ class ContainerNotManagedError(ValueError):
         self.prefix = prefix
 
 
+# Seconds Docker gives a container to stop gracefully before killing it, on a
+# restart. Every restart tool's timeout_seconds must exceed this plus start-up
+# time: a restart that outlives its tool timeout is recorded as failed while
+# Docker carries on and completes it — an audit trail that contradicts reality.
+RESTART_GRACE_SECONDS = 10
+
 # Container states Docker's own prune treats as stopped. "created" matters: a
 # container that was created but never started is not "exited".
 _STOPPED_STATES = frozenset({"created", "exited", "dead"})
@@ -174,7 +180,7 @@ class DockerClientWrapper:
         self._validate_container_name(container_name)
         client = self._get_client()
         container = await client.containers.get(container_name)
-        await container.restart()
+        await container.restart(t=RESTART_GRACE_SECONDS)
         return {"status": "restarted", "container_name": container_name}
 
     async def restart_service(self, service_name: str) -> dict[str, typing.Any]:
@@ -200,7 +206,7 @@ class DockerClientWrapper:
                 or f"-{service_name}-" in name
             )
             if is_match:
-                await container.restart()
+                await container.restart(t=RESTART_GRACE_SECONDS)
                 restarted_containers.append(name)
 
         if not restarted_containers:
