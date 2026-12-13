@@ -2,7 +2,7 @@ import typing
 
 from pydantic import BaseModel
 
-from app.tools.base import BaseTool, ToolKind, ToolSpec
+from app.tools.base import BaseTool, ToolKind, ToolSpec, authorized_write
 
 
 class ToolBaseDummyInput(BaseModel):
@@ -54,13 +54,28 @@ async def test_tool_successful_run() -> None:
 
 
 async def test_tool_failed_run() -> None:
-    """Verify BaseTool run captures execution failures gracefully."""
+    """Verify BaseTool run captures execution failures gracefully.
+
+    Runs inside an authorized context because this is a write tool; the gate
+    itself is covered by tests/unit/test_approval_gate.py.
+    """
     tool = DummyWriteTool()
-    res = await tool.run(ToolBaseDummyInput(param="fail"))
+    with authorized_write(tool.spec.name):
+        res = await tool.run(ToolBaseDummyInput(param="fail"))
     assert res.success is False
     assert res.data == {}
     assert res.error == "explicit failure"
     assert res.duration_ms >= 0
+
+
+async def test_write_tool_outside_authorized_context_is_refused() -> None:
+    """A write tool run with no authorization never reaches run_impl (§10.4)."""
+    tool = DummyWriteTool()
+
+    res = await tool.run(ToolBaseDummyInput(param="ok"))
+
+    assert res.success is False
+    assert "without an approval gate" in (res.error or "")
 
 
 async def test_tool_invalid_param_type() -> None:

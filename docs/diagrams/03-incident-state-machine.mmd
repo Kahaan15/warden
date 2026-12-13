@@ -1,0 +1,17 @@
+stateDiagram-v2
+    [*] --> RECEIVED
+    RECEIVED --> INVESTIGATING
+    INVESTIGATING --> INVESTIGATING: refine hypothesis
+    INVESTIGATING --> AWAITING_APPROVAL: confident fix proposed
+    INVESTIGATING --> ESCALATED: confidence too low / plan exhausted
+    AWAITING_APPROVAL --> EXECUTING_FIX: approved
+    AWAITING_APPROVAL --> CLOSED_NO_ACTION: rejected
+    AWAITING_APPROVAL --> EXPIRED: approval timeout
+    EXECUTING_FIX --> VERIFYING
+    VERIFYING --> RESOLVED: verification passed
+    VERIFYING --> INVESTIGATING: verification failed, loop back
+    VERIFYING --> ESCALATED: max fix attempts exceeded
+    RESOLVED --> [*]
+    ESCALATED --> [*]
+    CLOSED_NO_ACTION --> [*]
+    EXPIRED --> [*]

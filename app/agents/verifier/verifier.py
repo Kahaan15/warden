@@ -12,10 +12,11 @@ import typing
 from pydantic_ai import Agent
 from pydantic_ai.settings import ModelSettings
 
-from app.agents.planner.planner import create_model
-from app.agents.planner.prompts import build_tool_descriptions
+from app.agents.planner.planner import create_model, structured_output
+from app.agents.planner.prompts import build_tool_descriptions_from_specs
 from app.agents.verifier.prompts import (
     VERIFIER_SYSTEM_PROMPT,
+    build_verdict_message,
     build_verification_initial_message,
     build_verification_observation_message,
 )
@@ -53,16 +54,14 @@ class VerifierAgent:
         tool_descriptions = self._build_tool_descriptions()
 
         # Format system prompt
-        system_prompt = VERIFIER_SYSTEM_PROMPT.format(
-            available_tools=tool_descriptions
-        )
+        system_prompt = VERIFIER_SYSTEM_PROMPT.format(available_tools=tool_descriptions)
 
         model_settings = ModelSettings(timeout=timeout)
         model_instance: Model | str = create_model(model, base_url)
 
         self.agent = Agent(
             model=model_instance,
-            output_type=VerifierResponse,
+            output_type=structured_output(VerifierResponse, model),
             system_prompt=system_prompt,
             retries=2,
             model_settings=model_settings,
@@ -76,23 +75,7 @@ class VerifierAgent:
 
     def _build_tool_descriptions(self) -> str:
         """Format parameters and descriptions for READ tools only."""
-        read_specs = self.registry.list_read_tools()
-        tool_info = []
-        for spec in read_specs:
-            schema = spec.input_schema.model_json_schema()
-            properties = schema.get("properties", {})
-            param_desc = ", ".join(
-                f"{name}: {info.get('type', 'any')}"
-                f" ({info.get('description', 'no description')})"
-                for name, info in properties.items()
-            ) or "none"
-
-            tool_info.append({
-                "name": spec.name,
-                "description": spec.description,
-                "parameters": param_desc,
-            })
-        return build_tool_descriptions(tool_info)
+        return build_tool_descriptions_from_specs(self.registry.list_read_tools())
 
     async def start_verification(
         self,
@@ -121,16 +104,53 @@ class VerifierAgent:
 
         result = await self.agent.run(initial_message)
 
+        # Record token usage in Prometheus
+        if hasattr(result, "usage") and result.usage:
+            input_tokens = getattr(result.usage, "input_tokens", 0)
+            output_tokens = getattr(result.usage, "output_tokens", 0)
+            if isinstance(input_tokens, (int, float)) and isinstance(output_tokens, (int, float)):
+                from app.observability.metrics import WARDEN_LLM_TOKENS_TOTAL
+
+                WARDEN_LLM_TOKENS_TOTAL.labels(agent="verifier", direction="in").inc(input_tokens)
+                WARDEN_LLM_TOKENS_TOTAL.labels(agent="verifier", direction="out").inc(output_tokens)
+
         logger.info(
             "verifier.started",
             action=result.output.action,
-            num_steps=(
-                len(result.output.next_steps)
-                if result.output.next_steps
-                else 0
-            ),
+            num_steps=(len(result.output.next_steps) if result.output.next_steps else 0),
         )
 
+        return result.output, result.all_messages()
+
+    async def force_verdict(
+        self,
+        steps_used: int,
+        message_history: list[typing.Any],
+    ) -> tuple[VerifierResponse, list[typing.Any]]:
+        """Require a verdict once the diagnostic step budget is spent.
+
+        Without this, a Verifier that kept investigating until the budget ran out
+        produced no outcome at all, and "no verdict" was recorded as a failed
+        verification with no evidence — discarding a fix that, in a live run, had
+        actually worked. Whether the fix worked is the Verifier's call to make on
+        the evidence it gathered; running out of steps is not a verdict.
+
+        Args:
+            steps_used: Diagnostic steps already spent.
+            message_history: Accumulated conversation history.
+
+        Returns:
+            A tuple of (VerifierResponse, updated_message_history).
+        """
+        result = await self.agent.run(
+            build_verdict_message(steps_used), message_history=message_history
+        )
+        logger.info(
+            "verifier.verdict_forced",
+            steps_used=steps_used,
+            action=result.output.action,
+            passed=(result.output.outcome.passed if result.output.outcome else None),
+        )
         return result.output, result.all_messages()
 
     async def refine_verification(
@@ -168,14 +188,20 @@ class VerifierAgent:
             message_history=message_history,
         )
 
+        # Record token usage in Prometheus
+        if hasattr(result, "usage") and result.usage:
+            input_tokens = getattr(result.usage, "input_tokens", 0)
+            output_tokens = getattr(result.usage, "output_tokens", 0)
+            if isinstance(input_tokens, (int, float)) and isinstance(output_tokens, (int, float)):
+                from app.observability.metrics import WARDEN_LLM_TOKENS_TOTAL
+
+                WARDEN_LLM_TOKENS_TOTAL.labels(agent="verifier", direction="in").inc(input_tokens)
+                WARDEN_LLM_TOKENS_TOTAL.labels(agent="verifier", direction="out").inc(output_tokens)
+
         logger.info(
             "verifier.refined",
             action=result.output.action,
-            passed=(
-                result.output.outcome.passed
-                if result.output.outcome
-                else None
-            ),
+            passed=(result.output.outcome.passed if result.output.outcome else None),
         )
 
         return result.output, result.all_messages()

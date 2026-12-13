@@ -1,8 +1,16 @@
 global:
   scrape_interval: 15s
+  evaluation_interval: 15s
 
 scrape_configs:
+  # Warden's own metrics — "is the tool healthy" (§16.2).
   - job_name: "warden"
-    metrics_path: "/healthz"      # Week 1: just probe liveness; Week 10: switch to /metrics
+    metrics_path: "/metrics"
     static_configs:
       - targets: ["warden:8000"]
+
+  # Target stack container metrics — "is the patient healthy". Kept as a
+  # separate job so Warden is never a blind spot in its own dashboards.
+  - job_name: "cadvisor"
+    static_configs:
+      - targets: ["cadvisor:8080"]

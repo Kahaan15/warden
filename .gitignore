@@ -36,3 +36,9 @@ data/
 # ── OS ──
 .DS_Store
 Thumbs.db
+
+# ── Test and harness logs ──
+*.log
+
+# ── Recorded agent transcripts are committed deliberately; runtime DBs are not ──
+!tests/fixtures/recordings/*.json

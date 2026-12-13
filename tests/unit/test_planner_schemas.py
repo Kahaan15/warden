@@ -22,13 +22,36 @@ def test_tool_step_validation() -> None:
     assert step.tool_name == "list_containers"
     assert step.params == {"status_filter": "running"}
 
-    # Rejects empty tool_name if validation rules are added, but standard ToolStep takes any string
-    # Let's ensure default dict factory works
+    # A tool whose parameters are all optional accepts the default empty dict
     step_defaults = ToolStep(
-        tool_name="get_container_logs",
-        rationale="Get logs",
+        tool_name="list_containers",
+        rationale="Overview of container health",
     )
     assert step_defaults.params == {}
+
+
+def test_tool_step_rejects_missing_required_params() -> None:
+    """A step omitting a required tool parameter fails agent-output validation.
+
+    Small local models routinely emit ``params: {}``. Catching it here means
+    PydanticAI retries with the validation error instead of the Executor
+    rejecting the call after the investigation step has already been spent.
+    """
+    with pytest.raises(ValidationError):
+        ToolStep(tool_name="get_container_logs", rationale="Get logs")
+
+    with pytest.raises(ValidationError):
+        ToolStep(tool_name="check_dependency_health", rationale="Probe dependency")
+
+
+def test_tool_step_rejects_unknown_tool_name() -> None:
+    """Tool names outside the registry read-tool allowlist are rejected (§10.2)."""
+    with pytest.raises(ValidationError):
+        ToolStep(tool_name="monitoring_tool_1", rationale="Hallucinated tool")
+
+    # A write tool may never appear in an investigation step (§1.3.2)
+    with pytest.raises(ValidationError):
+        ToolStep(tool_name="restart_container", rationale="Not allowed while investigating")
 
 
 def test_hypothesis_confidence_bounds() -> None:
@@ -47,9 +70,7 @@ def test_hypothesis_confidence_bounds() -> None:
 def test_planner_response_investigate_schema() -> None:
     # Valid investigation response
     plan = InvestigationPlan(
-        next_steps=[
-            ToolStep(tool_name="list_containers", rationale="check health")
-        ],
+        next_steps=[ToolStep(tool_name="list_containers", rationale="check health")],
         hypothesis=Hypothesis(summary="Initial check", confidence=0.2),
         reasoning="Starting out",
     )
@@ -73,3 +94,29 @@ def test_proposed_fix_validation() -> None:
     )
     assert fix.tool_name == "restart_container"
     assert fix.expected_outcome == "container running"
+
+
+def test_param_validation_error_tells_the_model_what_to_send() -> None:
+    """The retry message names the required fields, not just the violation.
+
+    A live run showed a 7B model failing to self-correct across five retries
+    against a bare Pydantic error. The message is a prompt, so it has to be
+    actionable.
+    """
+    from app.tools.schemas import validate_tool_params
+
+    with pytest.raises(ValueError) as excinfo:
+        validate_tool_params("restart_container", {"container": "target_backend-api"})
+
+    message = str(excinfo.value)
+    assert "Required fields" in message
+    assert "container_name" in message
+    assert "Accepted fields" in message
+
+
+def test_param_validation_accepts_all_optional_tools() -> None:
+    """A tool with no required fields accepts an empty object."""
+    from app.tools.schemas import validate_tool_params
+
+    validate_tool_params("list_containers", {})
+    validate_tool_params("get_disk_usage", {})

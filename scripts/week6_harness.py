@@ -41,9 +41,7 @@ async def run_harness() -> None:
         "status": "restarted",
         "container_name": "target_backend-api",
     }
-    mock_docker_client.get_container_logs.return_value = {
-        "logs": "Running on port 8000...\n"
-    }
+    mock_docker_client.get_container_logs.return_value = {"logs": "Running on port 8000...\n"}
     mock_docker_client._validate_container_name = lambda name: None
 
     docker_client = DockerClientWrapper(
@@ -102,9 +100,7 @@ async def run_harness() -> None:
             action="complete",
             outcome=VerificationOutcome(
                 passed=False,
-                evidence=[
-                    "Proxy restarted, but backend logs still report DB failure"
-                ],
+                evidence=["Proxy restarted, but backend logs still report DB failure"],
                 explanation=(
                     "Backend service remains unreachable because the database "
                     "connection has not recovered."
@@ -197,18 +193,29 @@ async def run_harness() -> None:
         for t in transitions:
             print(f"  {t.from_state or 'START'} -> {t.to_state} | Reason: {t.reason}")
 
-        # Assert correct lifecycle mapping
-        # Transitions: START -> RECEIVED -> INVESTIGATING -> AWAITING_APPROVAL ->
-        # EXECUTING_FIX -> VERIFYING -> INVESTIGATING (loopback) ->
-        # AWAITING_APPROVAL -> EXECUTING_FIX -> VERIFYING -> RESOLVED
-        assert len(transitions) == 11
-        assert transitions[0].to_state == "RECEIVED"
-        assert transitions[5].to_state == "VERIFYING"
-        assert transitions[6].to_state == "INVESTIGATING"
-        assert transitions[10].to_state == "RESOLVED"
+        # Assert the exact lifecycle, including the loop-back edge (§4.4).
+        # Eleven states means ten transitions.
+        expected = [
+            "RECEIVED",
+            "INVESTIGATING",
+            "AWAITING_APPROVAL",
+            "EXECUTING_FIX",
+            "VERIFYING",
+            "INVESTIGATING",  # loop-back: first fix did not resolve the incident
+            "AWAITING_APPROVAL",
+            "EXECUTING_FIX",
+            "VERIFYING",
+            "RESOLVED",
+        ]
+        actual = [t.to_state for t in transitions]
+        assert actual == expected, f"unexpected lifecycle: {actual}"
 
     # 5. Cleanup database file
     await dispose_engine()
+    # dispose_engine() only tears down the module-level engine; disposing the
+    # local handle too releases aiosqlite's non-daemon worker threads, so the
+    # script exits instead of printing SUCCESS and hanging.
+    await engine.dispose()
     try:
         if settings.db_path.exists():
             settings.db_path.unlink()

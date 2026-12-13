@@ -19,6 +19,11 @@ class ContainerNotManagedError(ValueError):
         self.prefix = prefix
 
 
+# Container states Docker's own prune treats as stopped. "created" matters: a
+# container that was created but never started is not "exited".
+_STOPPED_STATES = frozenset({"created", "exited", "dead"})
+
+
 class DockerClientWrapper:
     """Async wrapper around aiodocker that enforces target prefix validation."""
 
@@ -32,10 +37,34 @@ class DockerClientWrapper:
         if self.client is None:
             logger.info("docker.connecting", url=self.base_url, prefix=self.managed_prefix)
             client: typing.Any = aiodocker.Docker(url=self.base_url)
-            # Sanity check by pinging
-            await client.system.version()
+            try:
+                # Sanity check by pinging
+                await client.version()
+            except Exception:
+                # Do not leak the half-open HTTP session of a failed attempt.
+                await client.close()
+                raise
             self.client = client
             logger.info("docker.connected")
+
+    async def ensure_connected(self) -> bool:
+        """Connect if not already connected, reporting success instead of raising.
+
+        Lets a long-lived process start while Docker is down and pick the daemon
+        up once it appears, rather than failing at launch or staying blind.
+
+        Returns:
+            True if the Docker API is reachable now.
+        """
+        try:
+            await self.connect()
+            await self.client.version()
+        except Exception as e:
+            logger.warning("docker.unreachable", url=self.base_url, error=str(e))
+            if self.client is not None:
+                await self.close()
+            return False
+        return True
 
     async def close(self) -> None:
         """Close the underlying aiodocker client connection."""
@@ -123,15 +152,22 @@ class DockerClientWrapper:
         return typing.cast("dict[str, typing.Any]", await container.show())
 
     async def system_df(self) -> dict[str, typing.Any]:
-        """Call system df endpoint."""
+        """Call the system df endpoint.
+
+        Errors propagate. Returning an empty result on failure made
+        ``get_disk_usage`` report zero bytes everywhere — a confident, wrong
+        observation the Planner would reason from. A failed tool call is honest
+        evidence; a fabricated healthy reading is not.
+        """
         client = self._get_client()
-        try:
-            # system/df is supported by custom API calls on aiodocker Docker class
-            res = await client.get("system/df")
-            return typing.cast("dict[str, typing.Any]", res)
-        except Exception as e:
-            logger.warning("docker.system_df_failed", error=str(e))
-            return {}
+        # aiodocker has no public wrapper for /system/df (its ``system``
+        # namespace only covers ``info``), so call the endpoint through its
+        # request helper. The previous ``client.get(...)`` did not exist on
+        # aiodocker.Docker at all: every call raised AttributeError, was
+        # swallowed, and get_disk_usage reported zero bytes in every
+        # environment.
+        res = await client._query_json("system/df")
+        return typing.cast("dict[str, typing.Any]", res)
 
     async def restart_container(self, container_name: str) -> dict[str, typing.Any]:
         """Restart a managed container."""
@@ -182,20 +218,43 @@ class DockerClientWrapper:
     async def prune(
         self, prune_containers: bool = True, prune_images: bool = True
     ) -> dict[str, typing.Any]:
-        """Reclaim unused disk space by pruning containers and images."""
+        """Reclaim disk space held by stopped managed containers and dangling images.
+
+        Docker's own ``containers/prune`` removes every stopped container on the
+        host, which would let Warden delete containers outside its namespace —
+        the boundary §14.1 says is enforced in code. Containers are therefore
+        removed one by one, and only when they carry the managed prefix and are
+        stopped (created, exited or dead).
+
+        Dangling images (untagged layers no container uses) have no owner to
+        protect, so they are pruned with Docker's dangling-only filter.
+        """
         client = self._get_client()
-        result = {}
+        result: dict[str, typing.Any] = {}
+
         if prune_containers:
-            try:
-                res = await client.post("containers/prune")
-                result["containers"] = res
-            except Exception as e:
-                logger.warning("docker.prune_containers_failed", error=str(e))
-                result["containers_error"] = str(e)
+            removed: list[str] = []
+            errors: dict[str, str] = {}
+            for container in await client.containers.list(all=True):
+                inspect_data = await container.show()
+                name = inspect_data.get("Name", "").lstrip("/")
+                state = (inspect_data.get("State") or {}).get("Status")
+                if not name.startswith(self.managed_prefix) or state not in _STOPPED_STATES:
+                    continue
+                try:
+                    await container.delete()
+                    removed.append(name)
+                except Exception as e:
+                    logger.warning("docker.prune_container_failed", container=name, error=str(e))
+                    errors[name] = str(e)
+            result["containers"] = {"removed": removed}
+            if errors:
+                result["containers_errors"] = errors
+
         if prune_images:
             try:
-                res = await client.post(
-                    "images/prune", params={"filters": '{"dangling": ["true"]}'}
+                res = await client._query_json(
+                    "images/prune", "POST", params={"filters": '{"dangling": ["true"]}'}
                 )
                 result["images"] = res
             except Exception as e:

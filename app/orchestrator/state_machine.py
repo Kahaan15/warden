@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Incident, StateTransition
 from app.observability.logging import get_logger
+from app.observability.metrics import WARDEN_INCIDENTS_TOTAL
 
 logger = get_logger(__name__)
 
@@ -32,12 +33,14 @@ class IncidentState(StrEnum):
 
 
 # Terminal states defined for quick lookup
-TERMINAL_STATES: frozenset[IncidentState] = frozenset({
-    IncidentState.RESOLVED,
-    IncidentState.ESCALATED,
-    IncidentState.CLOSED_NO_ACTION,
-    IncidentState.EXPIRED,
-})
+TERMINAL_STATES: frozenset[IncidentState] = frozenset(
+    {
+        IncidentState.RESOLVED,
+        IncidentState.ESCALATED,
+        IncidentState.CLOSED_NO_ACTION,
+        IncidentState.EXPIRED,
+    }
+)
 
 
 # Strict transition graph validation table (§12.1)
@@ -144,6 +147,9 @@ async def transition_incident(
     incident.updated_at = now_str
     if to_state in TERMINAL_STATES:
         incident.resolved_at = now_str
+
+    # Increment Prometheus metrics counter
+    WARDEN_INCIDENTS_TOTAL.labels(state=to_state.value).inc()
 
     logger.info(
         "incident.state_transitioned",

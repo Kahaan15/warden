@@ -154,6 +154,10 @@ async def run_harness() -> None:
 
     # 5. Cleanup database file
     await dispose_engine()
+    # dispose_engine() only tears down the module-level engine; disposing the
+    # local handle too releases aiosqlite's non-daemon worker threads, so the
+    # script exits instead of printing SUCCESS and hanging.
+    await engine.dispose()
     try:
         if settings.db_path.exists():
             settings.db_path.unlink()

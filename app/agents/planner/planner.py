@@ -14,14 +14,15 @@ from __future__ import annotations
 import os
 import typing
 
-from pydantic_ai import Agent
+from pydantic_ai import Agent, NativeOutput
 from pydantic_ai.settings import ModelSettings
 
 from app.agents.planner.prompts import (
     PLANNER_SYSTEM_PROMPT,
+    build_decision_message,
     build_initial_message,
     build_observation_message,
-    build_tool_descriptions,
+    build_tool_descriptions_from_specs,
 )
 from app.agents.planner.schemas import PlannerResponse
 from app.observability.logging import get_logger
@@ -42,19 +43,44 @@ def create_model(
     """Create a PydanticAI model instance from string name and parameters."""
     if model_str.startswith("ollama:"):
         model_name = model_str.split("ollama:", 1)[1]
-        from pydantic_ai.models.openai import OpenAIChatModel
+        from pydantic_ai.models.ollama import OllamaModel
         from pydantic_ai.providers.openai import OpenAIProvider
+
         actual_base_url = base_url or "http://localhost:11434/v1"
         actual_api_key = api_key or "ollama"
         provider = OpenAIProvider(base_url=actual_base_url, api_key=actual_api_key)
-        return OpenAIChatModel(model_name, provider=provider)
+        return OllamaModel(model_name, provider=provider)
     else:
         from pydantic_ai.models import infer_model
+
         if base_url:
             os.environ["OPENAI_BASE_URL"] = base_url
         if api_key:
             os.environ["OPENAI_API_KEY"] = api_key
         return infer_model(model_str)
+
+
+def structured_output[T](schema: type[T], model_str: str) -> type[T] | NativeOutput[T]:
+    """Choose the structured-output mode appropriate to the target model.
+
+    PydanticAI defaults to tool-calling to obtain structured output. Ollama's
+    OpenAI-compatible endpoint returns an empty message when handed a ``tools``
+    payload, so that path never produces a result and exhausts its retries with
+    ``UnexpectedModelBehavior``. Native JSON-schema output works correctly there.
+
+    Every other provider — and PydanticAI's ``TestModel``, which does not
+    implement native structured output — keeps the default tool-calling mode.
+
+    Args:
+        schema: The Pydantic model the agent must return.
+        model_str: The configured model identifier (e.g. ``ollama:qwen2.5:3b``).
+
+    Returns:
+        Either the bare schema (tool-calling mode) or a ``NativeOutput`` wrapper.
+    """
+    if model_str.startswith("ollama:"):
+        return NativeOutput(schema)
+    return schema
 
 
 class PlannerAgent:
@@ -82,6 +108,7 @@ class PlannerAgent:
             timeout: Request timeout in seconds.
         """
         self.registry = registry
+        self._model_str = model
 
         # Build the tool descriptions for the system prompt
         tool_descriptions = self._build_tool_descriptions()
@@ -101,9 +128,9 @@ class PlannerAgent:
 
         self.agent = Agent(
             model=model_instance,
-            output_type=PlannerResponse,
+            output_type=structured_output(PlannerResponse, model),
             system_prompt=system_prompt,
-            retries=2,
+            retries=5,
             model_settings=model_settings,
         )
 
@@ -115,24 +142,7 @@ class PlannerAgent:
 
     def _build_tool_descriptions(self) -> str:
         """Introspect the registry and format read tool descriptions."""
-        read_specs = self.registry.list_read_tools()
-        tool_info = []
-        for spec in read_specs:
-            # Get the JSON schema from the input model
-            schema = spec.input_schema.model_json_schema()
-            properties = schema.get("properties", {})
-            param_desc = ", ".join(
-                f"{name}: {info.get('type', 'any')}"
-                f" ({info.get('description', 'no description')})"
-                for name, info in properties.items()
-            ) or "none"
-
-            tool_info.append({
-                "name": spec.name,
-                "description": spec.description,
-                "parameters": param_desc,
-            })
-        return build_tool_descriptions(tool_info)
+        return build_tool_descriptions_from_specs(self.registry.list_read_tools())
 
     async def create_initial_plan(
         self,
@@ -161,15 +171,25 @@ class PlannerAgent:
             # Update the agent's system prompt for this run
             self.agent = Agent(
                 model=self.agent.model,
-                output_type=PlannerResponse,
+                output_type=structured_output(PlannerResponse, self._model_str),
                 system_prompt=system_prompt,
-                retries=2,
+                retries=5,
                 model_settings=self.agent.model_settings,
             )
 
         initial_message = build_initial_message(goal, context)
 
         result = await self.agent.run(initial_message)
+
+        # Record token usage in Prometheus
+        if hasattr(result, "usage") and result.usage:
+            input_tokens = getattr(result.usage, "input_tokens", 0)
+            output_tokens = getattr(result.usage, "output_tokens", 0)
+            if isinstance(input_tokens, (int, float)) and isinstance(output_tokens, (int, float)):
+                from app.observability.metrics import WARDEN_LLM_TOKENS_TOTAL
+
+                WARDEN_LLM_TOKENS_TOTAL.labels(agent="planner", direction="in").inc(input_tokens)
+                WARDEN_LLM_TOKENS_TOTAL.labels(agent="planner", direction="out").inc(output_tokens)
 
         logger.info(
             "planner.initial_plan_generated",
@@ -186,6 +206,40 @@ class PlannerAgent:
             ),
         )
 
+        return result.output, result.all_messages()
+
+    async def force_decision(
+        self,
+        confidence: float,
+        threshold: float,
+        message_history: list[typing.Any],
+    ) -> tuple[PlannerResponse, list[typing.Any]]:
+        """Require the Planner to commit once its confidence clears the threshold.
+
+        The Planner is prone to gathering evidence indefinitely: it will keep
+        emitting ``action='investigate'`` at high confidence until the step
+        limit escalates the incident, which wastes a diagnosis it has already
+        reached. Confidence policy is the system's decision, not the model's
+        (§1.2) — so when confidence clears ``confidence_threshold`` the
+        Orchestrator forces a choice between proposing a fix and escalating.
+
+        Args:
+            confidence: The Planner's current hypothesis confidence.
+            threshold: The configured confidence threshold.
+            message_history: Accumulated conversation history.
+
+        Returns:
+            A tuple of (PlannerResponse, updated_message_history).
+        """
+        message = build_decision_message(confidence, threshold)
+        result = await self.agent.run(message, message_history=message_history)
+
+        logger.info(
+            "planner.decision_forced",
+            confidence=confidence,
+            threshold=threshold,
+            action=result.output.action,
+        )
         return result.output, result.all_messages()
 
     async def refine(
@@ -222,6 +276,16 @@ class PlannerAgent:
             observation,
             message_history=message_history,
         )
+
+        # Record token usage in Prometheus
+        if hasattr(result, "usage") and result.usage:
+            input_tokens = getattr(result.usage, "input_tokens", 0)
+            output_tokens = getattr(result.usage, "output_tokens", 0)
+            if isinstance(input_tokens, (int, float)) and isinstance(output_tokens, (int, float)):
+                from app.observability.metrics import WARDEN_LLM_TOKENS_TOTAL
+
+                WARDEN_LLM_TOKENS_TOTAL.labels(agent="planner", direction="in").inc(input_tokens)
+                WARDEN_LLM_TOKENS_TOTAL.labels(agent="planner", direction="out").inc(output_tokens)
 
         logger.info(
             "planner.hypothesis_refined",

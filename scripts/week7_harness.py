@@ -4,6 +4,7 @@ Demonstrates incident reporting and precedent retrieval context integration in a
 """
 
 import asyncio
+import typing
 import uuid
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -49,7 +50,7 @@ async def run_harness() -> None:
 
     # We will patch embed_text to return similar deterministic vectors
     # for the two incidents to guarantee precedent similarity.
-    def mock_embed(text: str, settings_arg):
+    def mock_embed(text: str, settings_arg: typing.Any) -> list[float]:
         if "Postgres OOM" in text:
             return [1.0] + [0.0] * 127
         else:
@@ -80,8 +81,11 @@ async def run_harness() -> None:
         )
         mock_planner_resp.all_messages = lambda: []
 
-        # Mock VerifierAgent responses
-        mock_verifier_resp = VerifierResponse(
+        # Mock VerifierAgent responses.
+        # Agent.run returns a result object whose .output carries the response,
+        # so the mock must be wrapped the same way the planner/reporter mocks are.
+        mock_verifier_resp = MagicMock()
+        mock_verifier_resp.output = VerifierResponse(
             action="complete",
             outcome=VerificationOutcome(
                 passed=True,
@@ -89,6 +93,7 @@ async def run_harness() -> None:
                 explanation="Postgres service recovered",
             ),
         )
+        mock_verifier_resp.all_messages = lambda: []
 
         # Mock ReporterAgent responses
         mock_reporter_resp = MagicMock()
@@ -113,7 +118,6 @@ async def run_harness() -> None:
         patch_embed = patch("app.memory.retrieval.embed_text", side_effect=mock_embed)
 
         with patch_run, patch_embed:
-
             # Investigate triggers the plan, we get proposed fix
             state = await orchestrator.investigate(
                 goal="Postgres OOM crash because of shared memory limits"
@@ -166,7 +170,11 @@ async def run_harness() -> None:
         orchestrator2 = Orchestrator(session, registry)
 
         # Mock Planner to inspect memory context
-        async def mock_initial_plan(goal, context=None, memory_context=None):
+        async def mock_initial_plan(
+            goal: str,
+            context: dict[str, typing.Any] | None = None,
+            memory_context: str | None = None,
+        ) -> tuple[typing.Any, list[typing.Any]]:
             assert memory_context is not None
             print(f"[INFO] Incident 2 Planner received Memory Context:\n{memory_context}")
             assert "Postgres OOM crash" in memory_context
@@ -176,6 +184,7 @@ async def run_harness() -> None:
 
             # Return dummyResponse to stop loop
             from app.agents.planner.schemas import PlannerResponse
+
             resp = PlannerResponse(
                 action="escalate",
                 escalation_reason="Found precedent, manual handoff test",
@@ -195,6 +204,10 @@ async def run_harness() -> None:
             )
 
     await dispose_engine()
+    # dispose_engine() only tears down the module-level engine; disposing the
+    # local handle too releases aiosqlite's non-daemon worker threads, so the
+    # script exits instead of printing SUCCESS and hanging.
+    await engine.dispose()
     success_msg = (
         "\n[SUCCESS] Week 7 milestone complete: "
         "SRE report and memory system validated successfully."

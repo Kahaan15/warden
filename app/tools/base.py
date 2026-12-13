@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import asyncio
+import contextlib
+import contextvars
 import time
 import typing
 from abc import ABC, abstractmethod
@@ -10,6 +13,43 @@ from pydantic import BaseModel, Field
 from app.observability.logging import get_logger
 
 logger = get_logger(__name__)
+
+
+# Set by the Executor for the duration of an authorized write-tool call. A write
+# tool that finds this unset is being invoked outside the approval gate and
+# refuses to run (§1.3.2, §10.4).
+_AUTHORIZED_WRITE: contextvars.ContextVar[str | None] = contextvars.ContextVar(
+    "warden_authorized_write", default=None
+)
+
+
+class UnauthorizedWriteError(RuntimeError):
+    """Raised when a write tool is invoked without passing the approval gate."""
+
+    def __init__(self, tool_name: str) -> None:
+        super().__init__(
+            f"Write tool '{tool_name}' was invoked without an approval gate. "
+            f"Write tools must be executed through Executor.execute_step with a "
+            f"valid approval token."
+        )
+        self.tool_name = tool_name
+
+
+@contextlib.contextmanager
+def authorized_write(tool_name: str) -> typing.Iterator[None]:
+    """Mark the current context as authorized to run one named write tool.
+
+    Args:
+        tool_name: The write tool the Executor has authorized.
+
+    Yields:
+        None, for the duration of the authorized call.
+    """
+    token = _AUTHORIZED_WRITE.set(tool_name)
+    try:
+        yield
+    finally:
+        _AUTHORIZED_WRITE.reset(token)
 
 
 class ToolKind(StrEnum):
@@ -81,6 +121,12 @@ class BaseTool(ABC):
         start_time = time.perf_counter()
 
         try:
+            # A WRITE tool may only run inside an Executor-authorized context.
+            # This closes the bypass where a caller reaches the tool directly
+            # off the registry and skips the approval gate entirely.
+            if self.spec.kind == ToolKind.WRITE and _AUTHORIZED_WRITE.get() != tool_name:
+                raise UnauthorizedWriteError(tool_name)
+
             # Perform schema validation validation against input_schema
             if not isinstance(params, self.spec.input_schema):
                 raise TypeError(
@@ -88,7 +134,9 @@ class BaseTool(ABC):
                     f"expected {self.spec.input_schema.__name__}"
                 )
 
-            data = await self.run_impl(params)
+            # §10.1: timeout_seconds is a declared safety limit, so enforce it
+            # here rather than trusting every tool to bound its own I/O.
+            data = await asyncio.wait_for(self.run_impl(params), timeout=self.spec.timeout_seconds)
             duration_ms = int((time.perf_counter() - start_time) * 1000)
 
             logger.info(
@@ -102,6 +150,18 @@ class BaseTool(ABC):
                 data=data,
                 duration_ms=duration_ms,
             )
+
+        except TimeoutError:
+            duration_ms = int((time.perf_counter() - start_time) * 1000)
+            error_msg = f"Tool '{tool_name}' exceeded its {self.spec.timeout_seconds}s timeout"
+            logger.error(
+                "tool_call.timed_out",
+                tool=tool_name,
+                success=False,
+                timeout_seconds=self.spec.timeout_seconds,
+                duration_ms=duration_ms,
+            )
+            return ToolResult(success=False, data={}, error=error_msg, duration_ms=duration_ms)
 
         except Exception as e:
             duration_ms = int((time.perf_counter() - start_time) * 1000)

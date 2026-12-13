@@ -33,6 +33,7 @@ def test_json_output_in_production(capsys: pytest.CaptureFixture[str]) -> None:
     assert "timestamp" in data
     assert data["level"] == "info"
 
+
 def test_incident_context_binding(capsys: pytest.CaptureFixture[str]) -> None:
     """After bind_incident_context(), log events include incident_id."""
     setup_logging(Environment.PRODUCTION, "INFO")

@@ -4,10 +4,18 @@ import secrets
 import typing
 from datetime import UTC, datetime
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import Approval, Hypothesis, Incident, IncidentMemory, Report, StateTransition, ToolCall
+from app.db.models import (
+    Approval,
+    Hypothesis,
+    Incident,
+    IncidentMemory,
+    Report,
+    StateTransition,
+    ToolCall,
+)
 
 
 def generate_incident_id() -> str:
@@ -165,15 +173,14 @@ async def create_hypothesis(
         The created Hypothesis ORM object.
     """
     import json
+
     now_str = datetime.now(UTC).isoformat()
 
     hypothesis = Hypothesis(
         incident_id=incident_id,
         summary=summary,
         confidence=confidence,
-        supporting_evidence_json=(
-            json.dumps(supporting_evidence) if supporting_evidence else None
-        ),
+        supporting_evidence_json=(json.dumps(supporting_evidence) if supporting_evidence else None),
         contradicting_evidence_json=(
             json.dumps(contradicting_evidence) if contradicting_evidence else None
         ),
@@ -310,5 +317,90 @@ async def get_all_memories(
 ) -> typing.Sequence[IncidentMemory]:
     """Retrieve all incident memory records for precedent vector search."""
     stmt = select(IncidentMemory)
+    result = await session.execute(stmt)
+    return result.scalars().all()
+
+
+async def tool_call_exists_for_token(session: AsyncSession, token: str) -> bool:
+    """Return True if a tool call has already been executed with this approval token.
+
+    Backs the single-use *execution* guarantee: a token may be approved once and
+    may authorize exactly one write-tool run (§10.4).
+
+    Args:
+        session: Async database session.
+        token: The approval token to check.
+
+    Returns:
+        True if any tool call already records this token.
+    """
+    stmt = select(ToolCall.id).where(ToolCall.approval_token == token).limit(1)
+    result = await session.execute(stmt)
+    return result.scalar_one_or_none() is not None
+
+
+async def count_tool_calls(session: AsyncSession, incident_id: str, tool_name: str) -> int:
+    """Count how many times a tool has been invoked for one incident.
+
+    Backs the ``max_calls_per_incident`` runaway-loop bound (§10.1, §17.2).
+
+    Args:
+        session: Async database session.
+        incident_id: Incident to count within.
+        tool_name: Tool whose calls are being counted.
+
+    Returns:
+        The number of recorded calls.
+    """
+    stmt = (
+        select(func.count())
+        .select_from(ToolCall)
+        .where(ToolCall.incident_id == incident_id, ToolCall.tool_name == tool_name)
+    )
+    result = await session.execute(stmt)
+    return int(result.scalar_one())
+
+
+async def count_transitions_from(session: AsyncSession, incident_id: str, from_state: str) -> int:
+    """Count how many times an incident has left a given state.
+
+    The state history is the durable record of what happened to an incident, so
+    counters derived from it survive a process restart and are shared by every
+    Orchestrator that handles the incident. An in-memory counter is neither:
+    each API request builds a fresh Orchestrator, which reset it to zero.
+
+    Args:
+        session: Async database session.
+        incident_id: Incident to count within.
+        from_state: The state whose exits are counted.
+
+    Returns:
+        The number of recorded transitions out of ``from_state``.
+    """
+    stmt = (
+        select(func.count())
+        .select_from(StateTransition)
+        .where(
+            StateTransition.incident_id == incident_id,
+            StateTransition.from_state == from_state,
+        )
+    )
+    result = await session.execute(stmt)
+    return int(result.scalar_one())
+
+
+async def list_incidents_in_states(
+    session: AsyncSession, states: typing.Collection[str]
+) -> typing.Sequence[Incident]:
+    """Return every incident currently in one of the given states.
+
+    Args:
+        session: Async database session.
+        states: State names to match.
+
+    Returns:
+        Matching incidents, oldest first.
+    """
+    stmt = select(Incident).where(Incident.state.in_(list(states))).order_by(Incident.created_at)
     result = await session.execute(stmt)
     return result.scalars().all()

@@ -8,7 +8,7 @@ Both return a typed ``HealthResponse`` Pydantic model.
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Response
+from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel
 
 from app import __version__
@@ -38,20 +38,49 @@ async def liveness() -> HealthResponse:
     return HealthResponse(status="ok", version=__version__, checks={})
 
 
+async def _docker_reachable(request: Request) -> bool:
+    """Report whether the Docker API is actually reachable.
+
+    Warden without Docker cannot run a single tool, so it is a critical
+    dependency, not an optional one. The audit found ``/readyz`` returning
+    ``200 ok`` from a container whose every tool call failed with "permission
+    denied" — a false green that the README's own verification step would have
+    reassured an operator with.
+
+    Args:
+        request: The incoming request, carrying app state.
+
+    Returns:
+        True if the Docker daemon answers, False otherwise.
+    """
+    client = getattr(request.app.state, "docker_client", None)
+    if client is None:
+        return False
+    try:
+        if client.client is None:
+            await client.connect()
+        await client.client.version()
+    except Exception as e:
+        logger.warning("health.docker_unreachable", error=str(e))
+        return False
+    return True
+
+
 @router.get(
     "/readyz",
     response_model=HealthResponse,
     responses={503: {"model": HealthResponse}},
 )
-async def readiness(response: Response) -> HealthResponse:
+async def readiness(request: Request, response: Response) -> HealthResponse:
     """Readiness probe — returns 200 only if all dependencies are reachable.
 
-    Returns 503 with a ``degraded`` or ``unavailable`` status if any check fails.
-    Currently checks: database connectivity.
+    Returns 503 with a ``degraded`` status if any check fails. Checks the
+    database and the Docker API, both of which Warden requires to do its job.
     """
-    db_ok = await check_connection()
-
-    checks = {"database": db_ok}
+    checks = {
+        "database": await check_connection(),
+        "docker": await _docker_reachable(request),
+    }
     all_ok = all(checks.values())
 
     if not all_ok:

@@ -12,9 +12,12 @@ from datetime import UTC, datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.db import crud
 from app.db.models import ToolCall
 from app.observability.logging import get_logger
-from app.tools.base import ToolResult
+from app.observability.metrics import WARDEN_TOOL_CALL_DURATION_SECONDS, WARDEN_TOOL_CALLS_TOTAL
+from app.security.approval import authorize_execution
+from app.tools.base import ToolKind, ToolResult, authorized_write
 from app.tools.registry import ToolRegistry
 
 logger = get_logger(__name__)
@@ -23,6 +26,19 @@ logger = get_logger(__name__)
 def generate_tool_call_id() -> str:
     """Generate a unique tool call ID (e.g. tc_7f3a2c) (§13.2)."""
     return f"tc_{secrets.token_hex(3)}"
+
+
+class ToolCallLimitExceededError(RuntimeError):
+    """Raised when a tool exceeds its per-incident call budget (§10.1)."""
+
+    def __init__(self, tool_name: str, incident_id: str, limit: int) -> None:
+        super().__init__(
+            f"Tool '{tool_name}' has already been called {limit} times for incident "
+            f"'{incident_id}', which is its max_calls_per_incident limit."
+        )
+        self.tool_name = tool_name
+        self.incident_id = incident_id
+        self.limit = limit
 
 
 class Executor:
@@ -63,11 +79,27 @@ class Executor:
         tool = self.registry.get(tool_name)
         started_at_str = datetime.now(UTC).isoformat()
 
+        # §10.1 runaway-loop bound: a tool may only be called so many times
+        # within one incident, regardless of what drove the loop.
+        calls_so_far = await crud.count_tool_calls(self.session, incident_id, tool_name)
+        if calls_so_far >= tool.spec.max_calls_per_incident:
+            raise ToolCallLimitExceededError(
+                tool_name, incident_id, tool.spec.max_calls_per_incident
+            )
+
         # Pydantic validation constructs the model instance from raw dictionary
         validated_params = tool.spec.input_schema(**params_dict)
 
-        # Run the tool (timing is internally wrapped by BaseTool.run)
-        result = await tool.run(validated_params)
+        # The approval gate (§10.4). A WRITE tool runs only with a token that was
+        # approved for this exact tool and these exact parameters, has not
+        # expired, and has not already been used to execute. READ tools are
+        # autonomous and never reach this branch (§1.3.2).
+        if tool.spec.kind == ToolKind.WRITE:
+            await authorize_execution(self.session, approval_token, tool_name, params_dict)
+            with authorized_write(tool_name):
+                result = await tool.run(validated_params)
+        else:
+            result = await tool.run(validated_params)
 
         # Persist the tool call details in the database audit log (§13.2)
         tool_call_id = generate_tool_call_id()
@@ -77,7 +109,9 @@ class Executor:
             tool_name=tool_name,
             kind=tool.spec.kind.value,
             params_json=json.dumps(params_dict),
-            result_json=json.dumps(result.data) if result.success else None,
+            # Persist the error too: discarding it on failure loses exactly the
+            # detail the Reporter needs to cite when explaining what went wrong.
+            result_json=json.dumps(result.data if result.success else {"error": result.error}),
             success=1 if result.success else 0,
             approval_token=approval_token,
             started_at=started_at_str,
@@ -85,6 +119,14 @@ class Executor:
         )
         self.session.add(tool_call)
         result.data["tool_call_id"] = tool_call_id
+
+        # Observe Prometheus metrics
+        kind_str = tool.spec.kind.value
+        success_str = str(result.success).lower()
+        WARDEN_TOOL_CALLS_TOTAL.labels(tool=tool_name, kind=kind_str, success=success_str).inc()
+        WARDEN_TOOL_CALL_DURATION_SECONDS.labels(tool=tool_name, kind=kind_str).observe(
+            result.duration_ms / 1000.0
+        )
 
         logger.info(
             "executor.step_executed",

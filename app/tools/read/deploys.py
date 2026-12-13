@@ -19,8 +19,7 @@ class GetRecentDeploysTool(BaseTool):
         name="get_recent_deploys",
         kind=ToolKind.READ,
         description=(
-            "Retrieve deployment metadata (image name, digest, and creation time) "
-            "for a container."
+            "Retrieve deployment metadata (image name, digest, and creation time) for a container."
         ),
         input_schema=GetRecentDeploysInput,
         requires_approval=False,

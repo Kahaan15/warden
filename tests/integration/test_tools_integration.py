@@ -17,8 +17,7 @@ def check_docker() -> bool:
     try:
         settings = get_settings()
         client = DockerClientWrapper(
-            base_url=settings.docker_base_url,
-            managed_prefix=settings.managed_container_prefix
+            base_url=settings.docker_base_url, managed_prefix=settings.managed_container_prefix
         )
         loop.run_until_complete(client.connect())
         loop.run_until_complete(client.close())
@@ -32,19 +31,20 @@ def check_docker() -> bool:
 has_docker = check_docker()
 
 if not has_docker:
-    pytestmark = pytest.mark.skip(
-        reason="Docker daemon is not running or socket is not accessible"
-    )
+    pytestmark = pytest.mark.skip(reason="Docker daemon is not running or socket is not accessible")
 else:
     pytestmark = pytest.mark.asyncio
 
 
-@pytest.fixture(scope="module")
+# Function-scoped deliberately: aiodocker binds its aiohttp connector to the
+# event loop that ran connect(), and each test gets its own loop. A
+# module-scoped async fixture therefore fails with "Future attached to a
+# different loop" on every test after the first.
+@pytest.fixture
 async def integration_client() -> typing.AsyncGenerator[DockerClientWrapper, None]:
     settings = get_settings()
     client = DockerClientWrapper(
-        base_url=settings.docker_base_url,
-        managed_prefix=settings.managed_container_prefix
+        base_url=settings.docker_base_url, managed_prefix=settings.managed_container_prefix
     )
     await client.connect()
     yield client
@@ -98,9 +98,7 @@ async def test_docker_get_stats_integration(integration_client: DockerClientWrap
         pytest.skip("Target stack not running")
 
     stats_tool = GetContainerStatsTool(integration_client)
-    res_stats = await stats_tool.run(
-        GetContainerStatsInput(container_name="target_backend-api")
-    )
+    res_stats = await stats_tool.run(GetContainerStatsInput(container_name="target_backend-api"))
     assert res_stats.success is True
     assert res_stats.data["container_name"] == "target_backend-api"
     assert "memory_usage_bytes" in res_stats.data

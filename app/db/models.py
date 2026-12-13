@@ -45,9 +45,7 @@ class StateTransition(Base):
     __tablename__ = "state_transitions"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    incident_id: Mapped[str] = mapped_column(
-        Text, ForeignKey("incidents.id"), nullable=False
-    )
+    incident_id: Mapped[str] = mapped_column(Text, ForeignKey("incidents.id"), nullable=False)
     from_state: Mapped[str | None] = mapped_column(Text, nullable=True)
     to_state: Mapped[str] = mapped_column(Text, nullable=False)
     reason: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -60,9 +58,7 @@ class Hypothesis(Base):
     __tablename__ = "hypotheses"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    incident_id: Mapped[str] = mapped_column(
-        Text, ForeignKey("incidents.id"), nullable=False
-    )
+    incident_id: Mapped[str] = mapped_column(Text, ForeignKey("incidents.id"), nullable=False)
     summary: Mapped[str] = mapped_column(Text, nullable=False)
     confidence: Mapped[float] = mapped_column(Float, nullable=False)
     supporting_evidence_json: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -81,9 +77,7 @@ class ToolCall(Base):
     __tablename__ = "tool_calls"
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
-    incident_id: Mapped[str] = mapped_column(
-        Text, ForeignKey("incidents.id"), nullable=False
-    )
+    incident_id: Mapped[str] = mapped_column(Text, ForeignKey("incidents.id"), nullable=False)
     tool_name: Mapped[str] = mapped_column(Text, nullable=False)
     kind: Mapped[str] = mapped_column(Text, nullable=False)  # "read" | "write"
     params_json: Mapped[str] = mapped_column(Text, nullable=False)
@@ -105,9 +99,7 @@ class Approval(Base):
     __tablename__ = "approvals"
 
     token: Mapped[str] = mapped_column(Text, primary_key=True)
-    incident_id: Mapped[str] = mapped_column(
-        Text, ForeignKey("incidents.id"), nullable=False
-    )
+    incident_id: Mapped[str] = mapped_column(Text, ForeignKey("incidents.id"), nullable=False)
     tool_name: Mapped[str] = mapped_column(Text, nullable=False)
     params_hash: Mapped[str] = mapped_column(Text, nullable=False)
     params_json: Mapped[str] = mapped_column(Text, nullable=False)
@@ -123,9 +115,7 @@ class Report(Base):
 
     __tablename__ = "reports"
 
-    incident_id: Mapped[str] = mapped_column(
-        Text, ForeignKey("incidents.id"), primary_key=True
-    )
+    incident_id: Mapped[str] = mapped_column(Text, ForeignKey("incidents.id"), primary_key=True)
     markdown: Mapped[str] = mapped_column(Text, nullable=False)
     json_summary: Mapped[str] = mapped_column(Text, nullable=False)
     generated_at: Mapped[str] = mapped_column(Text, nullable=False)
@@ -141,9 +131,7 @@ class IncidentMemory(Base):
 
     __tablename__ = "incident_memory"
 
-    incident_id: Mapped[str] = mapped_column(
-        Text, ForeignKey("incidents.id"), primary_key=True
-    )
+    incident_id: Mapped[str] = mapped_column(Text, ForeignKey("incidents.id"), primary_key=True)
     embedding: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
     embedding_model: Mapped[str] = mapped_column(Text, nullable=False)
     summary: Mapped[str] = mapped_column(Text, nullable=False)

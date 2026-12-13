@@ -10,22 +10,17 @@ class ReporterSummary(BaseModel):
     goal: str = Field(description="The original user goal of the SRE investigation")
     final_state: str = Field(
         description=(
-            "The terminal state of the incident, e.g. RESOLVED, "
-            "ESCALATED, CLOSED_NO_ACTION"
+            "The terminal state of the incident, e.g. RESOLVED, ESCALATED, CLOSED_NO_ACTION"
         )
     )
-    root_cause: str = Field(
-        description="Compact engineering summary of the root cause identified"
-    )
+    root_cause: str = Field(description="Compact engineering summary of the root cause identified")
     fix_applied: str = Field(
         description="The write tool execution applied to resolve the incident, or none"
     )
     verification_passed: bool = Field(
         description="Whether the verification loop passed successfully"
     )
-    evidence_citations: list[str] = Field(
-        description="List of tool call IDs cited in the report"
-    )
+    evidence_citations: list[str] = Field(description="List of tool call IDs cited in the report")
     duration_ms: int = Field(
         description="Approximate duration of the incident lifecycle in milliseconds"
     )

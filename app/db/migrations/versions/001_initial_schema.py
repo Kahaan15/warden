@@ -33,9 +33,7 @@ def upgrade() -> None:
     op.create_table(
         "state_transitions",
         sa.Column("id", sa.Integer, primary_key=True, autoincrement=True),
-        sa.Column(
-            "incident_id", sa.Text, sa.ForeignKey("incidents.id"), nullable=False
-        ),
+        sa.Column("incident_id", sa.Text, sa.ForeignKey("incidents.id"), nullable=False),
         sa.Column("from_state", sa.Text, nullable=True),
         sa.Column("to_state", sa.Text, nullable=False),
         sa.Column("reason", sa.Text, nullable=True),
@@ -46,9 +44,7 @@ def upgrade() -> None:
     op.create_table(
         "hypotheses",
         sa.Column("id", sa.Integer, primary_key=True, autoincrement=True),
-        sa.Column(
-            "incident_id", sa.Text, sa.ForeignKey("incidents.id"), nullable=False
-        ),
+        sa.Column("incident_id", sa.Text, sa.ForeignKey("incidents.id"), nullable=False),
         sa.Column("summary", sa.Text, nullable=False),
         sa.Column("confidence", sa.Float, nullable=False),
         sa.Column("supporting_evidence_json", sa.Text, nullable=True),
@@ -60,9 +56,7 @@ def upgrade() -> None:
     op.create_table(
         "tool_calls",
         sa.Column("id", sa.Text, primary_key=True),
-        sa.Column(
-            "incident_id", sa.Text, sa.ForeignKey("incidents.id"), nullable=False
-        ),
+        sa.Column("incident_id", sa.Text, sa.ForeignKey("incidents.id"), nullable=False),
         sa.Column("tool_name", sa.Text, nullable=False),
         sa.Column("kind", sa.Text, nullable=False),  # "read" | "write"
         sa.Column("params_json", sa.Text, nullable=False),
@@ -77,9 +71,7 @@ def upgrade() -> None:
     op.create_table(
         "approvals",
         sa.Column("token", sa.Text, primary_key=True),
-        sa.Column(
-            "incident_id", sa.Text, sa.ForeignKey("incidents.id"), nullable=False
-        ),
+        sa.Column("incident_id", sa.Text, sa.ForeignKey("incidents.id"), nullable=False),
         sa.Column("tool_name", sa.Text, nullable=False),
         sa.Column("params_hash", sa.Text, nullable=False),
         sa.Column("decision", sa.Text, nullable=True),

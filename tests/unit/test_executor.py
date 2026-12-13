@@ -46,9 +46,7 @@ def registry() -> ToolRegistry:
     return reg
 
 
-async def test_execute_step_valid_tool(
-    test_session: AsyncSession, registry: ToolRegistry
-) -> None:
+async def test_execute_step_valid_tool(test_session: AsyncSession, registry: ToolRegistry) -> None:
     """Run a valid tool via Executor, assert ToolResult and DB audit row logic."""
     incident = await crud.create_incident(test_session, "test execute goal")
     executor = Executor(registry, test_session)
@@ -76,6 +74,7 @@ async def test_execute_step_valid_tool(
     assert call.tool_name == "dummy_tool"
     assert call.kind == "read"
     import json
+
     assert json.loads(call.params_json) == {"param_str": "hello", "param_int": 10}
     assert call.result_json is not None
     assert json.loads(call.result_json) == {"echo_str": "hello", "echo_int": 10, "executed": True}

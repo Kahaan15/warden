@@ -30,10 +30,12 @@ async def run_harness() -> None:
     settings = get_settings()
     # Use a unique temporary SQLite database for the harness run
     import uuid
+
     settings.db_path = settings.db_path.parent / f"week4_harness_{uuid.uuid4().hex[:8]}.db"
 
     # Run migrations/create tables
     from app.db.models import Base
+
     engine = await init_engine(settings.db_path)
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
@@ -86,9 +88,7 @@ async def run_harness() -> None:
                 reasoning="Checking the overall container listing is the best starting point.",
             ),
         )
-        mock_planner.create_initial_plan = AsyncMock(
-            return_value=(mock_plan_response, [])
-        )
+        mock_planner.create_initial_plan = AsyncMock(return_value=(mock_plan_response, []))
 
         # Second turn: propose fix based on observation
         mock_fix_response = PlannerResponse(
@@ -158,6 +158,10 @@ async def run_harness() -> None:
         assert len(hypotheses) == 2  # Initial hypothesis + Propose Fix hypothesis
 
     await dispose_engine()
+    # dispose_engine() only tears down the module-level engine; disposing the
+    # local handle too releases aiosqlite's non-daemon worker threads, so the
+    # script exits instead of printing SUCCESS and hanging.
+    await engine.dispose()
 
     # Clean up DB
     try:

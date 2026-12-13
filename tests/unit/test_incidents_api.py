@@ -85,14 +85,13 @@ async def test_list_incidents_with_state_filter(
     assert inv_data[0]["incident_id"] == inc2.id
 
 
-async def test_get_incident_report_success(
-    client: AsyncClient, test_session: AsyncSession
-) -> None:
+async def test_get_incident_report_success(client: AsyncClient, test_session: AsyncSession) -> None:
     """GET /incidents/{id}/report returns the persisted postmortem report."""
     incident = await crud.create_incident(test_session, "incident for report test")
     await test_session.commit()
 
     import json
+
     await crud.create_report(
         session=test_session,
         incident_id=incident.id,

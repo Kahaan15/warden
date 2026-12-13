@@ -42,9 +42,7 @@ class GetContainerStatsTool(BaseTool):
         )
 
         # Default to 1 if percpu_usage is empty/missing
-        online_cpus = cpu_stats.get(
-            "online_cpus", len(cpu_usage.get("percpu_usage", [])) or 1
-        )
+        online_cpus = cpu_stats.get("online_cpus", len(cpu_usage.get("percpu_usage", [])) or 1)
 
         cpu_percent = 0.0
         if system_delta > 0 and cpu_delta > 0:

@@ -103,3 +103,35 @@ def test_create_registry_factory() -> None:
     assert restart_service is not None
     assert restart_service.spec.kind == ToolKind.WRITE
     assert restart_service.spec.requires_approval is True
+
+
+def test_literal_tool_names_match_registry() -> None:
+    """The Literal tool-name allowlist must match what create_registry registers.
+
+    ``app/tools/names.py`` duplicates the tool names so agent schemas can reject
+    an out-of-allowlist name at validation time (§10.2). This test is what keeps
+    that duplication honest — add a tool without updating names.py and it fails.
+    """
+    from unittest.mock import MagicMock
+
+    from app.tools.names import READ_TOOL_NAMES, WRITE_TOOL_NAMES
+    from app.tools.registry import create_registry
+
+    registry = create_registry(MagicMock())
+
+    assert sorted(READ_TOOL_NAMES) == sorted(s.name for s in registry.list_read_tools())
+    assert sorted(WRITE_TOOL_NAMES) == sorted(s.name for s in registry.list_write_tools())
+
+
+def test_tool_input_schema_map_covers_registry() -> None:
+    """Every registered tool has an entry in TOOL_INPUT_SCHEMAS."""
+    from unittest.mock import MagicMock
+
+    from app.tools.registry import create_registry
+    from app.tools.schemas import TOOL_INPUT_SCHEMAS
+
+    registry = create_registry(MagicMock())
+
+    for spec in registry.list_tools():
+        assert spec.name in TOOL_INPUT_SCHEMAS, f"{spec.name} missing from TOOL_INPUT_SCHEMAS"
+        assert TOOL_INPUT_SCHEMAS[spec.name] is spec.input_schema

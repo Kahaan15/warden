@@ -67,9 +67,7 @@ async def test_create_investigation(
     assert incident.goal == "something is broken"
 
 
-async def test_full_happy_path(
-    test_session: AsyncSession, test_registry: ToolRegistry
-) -> None:
+async def test_full_happy_path(test_session: AsyncSession, test_registry: ToolRegistry) -> None:
     """Run an incident through the complete successful lifecycle."""
     orchestrator = Orchestrator(test_session, test_registry)
     await orchestrator.create_investigation("fix needed")

@@ -13,10 +13,14 @@ from app.agents.planner.schemas import (
 )
 from app.tools.registry import create_registry
 
+# Drives agent internals directly (TestModel / real fallback paths).
+pytestmark = pytest.mark.uses_agents
+
 
 @pytest.fixture
 def registry() -> object:
     from unittest.mock import MagicMock
+
     mock_docker_client = MagicMock()
     return create_registry(mock_docker_client)
 
@@ -24,6 +28,7 @@ def registry() -> object:
 @pytest.mark.anyio
 async def test_create_initial_plan_returns_investigation(registry: object) -> None:
     from app.tools.registry import ToolRegistry
+
     assert isinstance(registry, ToolRegistry)
 
     # Initialize agent with test model
@@ -55,6 +60,7 @@ async def test_create_initial_plan_returns_investigation(registry: object) -> No
 @pytest.mark.anyio
 async def test_refine_with_observation_updates_hypothesis(registry: object) -> None:
     from app.tools.registry import ToolRegistry
+
     assert isinstance(registry, ToolRegistry)
 
     planner = PlannerAgent(model="test", registry=registry)

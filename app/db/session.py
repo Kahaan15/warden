@@ -14,7 +14,6 @@ Design decisions:
 
 from __future__ import annotations
 
-import logging
 import typing
 from typing import TYPE_CHECKING
 
@@ -26,11 +25,13 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 
+from app.observability.logging import get_logger
+
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
     from pathlib import Path
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 # Module-level state, set during lifespan startup via init_engine()
 _engine: AsyncEngine | None = None
@@ -64,11 +65,15 @@ async def init_engine(db_path: Path) -> AsyncEngine:
         cursor = dbapi_conn.cursor()
         cursor.execute("PRAGMA journal_mode=WAL")
         cursor.execute("PRAGMA foreign_keys=ON")
+        # Wait for a competing writer instead of failing at once. SQLite allows
+        # one writer at a time, and a background investigation commits while
+        # API requests are writing too.
+        cursor.execute("PRAGMA busy_timeout=30000")
         cursor.close()
 
     _session_factory = async_sessionmaker(_engine, expire_on_commit=False)
 
-    logger.info("Database engine initialized: %s", db_path)
+    logger.info("db.engine_initialized", db_path=str(db_path))
     return _engine
 
 
@@ -78,9 +83,23 @@ async def dispose_engine() -> None:
 
     if _engine is not None:
         await _engine.dispose()
-        logger.info("Database engine disposed")
+        logger.info("db.engine_disposed")
         _engine = None
         _session_factory = None
+
+
+def get_session_factory() -> async_sessionmaker[AsyncSession]:
+    """Return the session factory, for work that outlives a single request.
+
+    A background investigation must not borrow a request's session: the request
+    ends long before the investigation does. It opens its own sessions instead.
+
+    Raises:
+        RuntimeError: If the engine has not been initialized.
+    """
+    if _session_factory is None:
+        raise RuntimeError("Database not initialized. Call init_engine() during app lifespan.")
+    return _session_factory
 
 
 async def get_session() -> AsyncGenerator[AsyncSession, None]:
@@ -90,9 +109,7 @@ async def get_session() -> AsyncGenerator[AsyncSession, None]:
     if the engine has not been initialized via ``init_engine()``.
     """
     if _session_factory is None:
-        raise RuntimeError(
-            "Database not initialized. Call init_engine() during app lifespan."
-        )
+        raise RuntimeError("Database not initialized. Call init_engine() during app lifespan.")
 
     async with _session_factory() as session:
         try:
@@ -116,5 +133,5 @@ async def check_connection() -> bool:
             await session.execute(text("SELECT 1"))
         return True
     except Exception:
-        logger.warning("Database connection check failed", exc_info=True)
+        logger.warning("db.connection_check_failed", exc_info=True)
         return False

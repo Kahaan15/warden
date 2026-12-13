@@ -9,16 +9,20 @@ from app.db.models import Incident, ToolCall
 async def test_all_tables_created(test_engine: AsyncEngine) -> None:
     """All seven tables from §13.2 exist after migration."""
     expected_tables = {
-        "incidents", "state_transitions", "hypotheses",
-        "tool_calls", "approvals", "reports", "incident_memory"
+        "incidents",
+        "state_transitions",
+        "hypotheses",
+        "tool_calls",
+        "approvals",
+        "reports",
+        "incident_memory",
     }
     async with AsyncSession(test_engine) as session:
-        result = await session.execute(
-            text("SELECT name FROM sqlite_master WHERE type='table'")
-        )
+        result = await session.execute(text("SELECT name FROM sqlite_master WHERE type='table'"))
         tables = {row[0] for row in result.fetchall()}
         for table in expected_tables:
             assert table in tables
+
 
 async def test_incident_roundtrip(test_engine: AsyncEngine) -> None:
     """Insert and read back an Incident row."""
@@ -30,7 +34,7 @@ async def test_incident_roundtrip(test_engine: AsyncEngine) -> None:
             state="RECEIVED",
             created_at="2026-07-03T10:15:00Z",
             updated_at="2026-07-03T10:15:00Z",
-            resolved_at=None
+            resolved_at=None,
         )
         session.add(incident)
         await session.commit()
@@ -46,6 +50,7 @@ async def test_incident_roundtrip(test_engine: AsyncEngine) -> None:
         assert db_incident.updated_at == "2026-07-03T10:15:00Z"
         assert db_incident.resolved_at is None
 
+
 async def test_tool_call_roundtrip(test_engine: AsyncEngine) -> None:
     """Insert and read back a ToolCall row."""
     async with AsyncSession(test_engine, expire_on_commit=False) as session:
@@ -56,7 +61,7 @@ async def test_tool_call_roundtrip(test_engine: AsyncEngine) -> None:
             context_json=None,
             state="INVESTIGATING",
             created_at="2026-07-03T10:15:00Z",
-            updated_at="2026-07-03T10:15:00Z"
+            updated_at="2026-07-03T10:15:00Z",
         )
         session.add(incident)
 
@@ -70,7 +75,7 @@ async def test_tool_call_roundtrip(test_engine: AsyncEngine) -> None:
             success=1,
             approval_token=None,
             started_at="2026-07-03T10:15:05Z",
-            duration_ms=42
+            duration_ms=42,
         )
         session.add(tool_call)
         await session.commit()
@@ -88,6 +93,7 @@ async def test_tool_call_roundtrip(test_engine: AsyncEngine) -> None:
         assert db_tool_call.started_at == "2026-07-03T10:15:05Z"
         assert db_tool_call.duration_ms == 42
 
+
 async def test_foreign_key_enforcement(test_engine: AsyncEngine) -> None:
     """Inserting a ToolCall with a nonexistent incident_id raises IntegrityError."""
     async with AsyncSession(test_engine) as session:
@@ -101,7 +107,7 @@ async def test_foreign_key_enforcement(test_engine: AsyncEngine) -> None:
             success=1,
             approval_token=None,
             started_at="2026-07-03T10:15:05Z",
-            duration_ms=42
+            duration_ms=42,
         )
         session.add(tool_call)
         with pytest.raises(IntegrityError):

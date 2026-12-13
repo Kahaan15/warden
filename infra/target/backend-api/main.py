@@ -1,8 +1,20 @@
 import os
 import sys
+import time
+
 import psycopg2
 import redis
 from fastapi import FastAPI, Response, status
+
+# Fault switch for Warden's failure-injection harness (§18). The scenarios set
+# it through docker compose, so injecting a fault never edits this file — an
+# interrupted test run cannot leave a broken source file in the repository.
+#   bad_deploy  — the new "release" crashes on start-up
+#   slow_death  — the service stays up, but its health check degrades
+FAULT_MODE = os.getenv("FAULT_MODE", "").strip()
+
+if FAULT_MODE == "bad_deploy":
+    raise RuntimeError("Deliberate Bad Deploy Crash: release 2.0 failed to initialise")
 
 app = FastAPI(title="Target Backend API")
 
@@ -16,11 +28,15 @@ POSTGRES_PASSWORD = os.getenv("POSTGRES_PASSWORD", "target_dev_password")
 POSTGRES_DB = os.getenv("POSTGRES_DB", "targetdb")
 REDIS_HOST = os.getenv("REDIS_HOST", "target_redis")
 
+
 @app.get("/health")
 def health_check(response: Response):
     """Checks Postgres and Redis connectivity. Returns 503 if down."""
+    if FAULT_MODE == "slow_death":
+        time.sleep(5)  # Latency degradation, while still answering "healthy"
+
     checks = {}
-    
+
     # Check Postgres
     try:
         conn = psycopg2.connect(
@@ -28,7 +44,7 @@ def health_check(response: Response):
             user=POSTGRES_USER,
             password=POSTGRES_PASSWORD,
             dbname=POSTGRES_DB,
-            connect_timeout=2
+            connect_timeout=2,
         )
         with conn.cursor() as cursor:
             cursor.execute("SELECT 1")
@@ -54,6 +70,7 @@ def health_check(response: Response):
 
     return {"status": "healthy", "checks": checks}
 
+
 @app.get("/api/data")
 def get_data():
     """Performs a simple query against Postgres."""
@@ -63,7 +80,7 @@ def get_data():
             user=POSTGRES_USER,
             password=POSTGRES_PASSWORD,
             dbname=POSTGRES_DB,
-            connect_timeout=2
+            connect_timeout=2,
         )
         with conn.cursor() as cursor:
             # We can create a simple table if it doesn't exist, or just query SELECT 1
@@ -73,6 +90,7 @@ def get_data():
         return {"status": "ok", "db_result": str(res)}
     except Exception as e:
         return {"status": "error", "message": str(e)}
+
 
 @app.get("/api/export")
 def memory_leak():

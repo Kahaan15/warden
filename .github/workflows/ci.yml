@@ -1,0 +1,86 @@
+name: CI Pipeline
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  static-checks:
+    name: Lint & Type Checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+
+      - name: Check Code Formatting
+        run: ruff format --check .
+
+      - name: Run Linter
+        run: ruff check .
+
+      - name: Strict Type Checks
+        run: mypy .
+
+  test-suite:
+    name: pytest (unit + integration)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+
+      - name: Start the target stack
+        run: docker compose -f infra/docker-compose.target.yml up -d --build
+
+      - name: Wait for the target stack to be healthy
+        run: |
+          for _ in $(seq 1 60); do
+            if [ "$(docker inspect -f '{{.State.Health.Status}}' target_backend-api)" = "healthy" ]; then
+              echo "target stack healthy"; exit 0
+            fi
+            sleep 5
+          done
+          docker compose -f infra/docker-compose.target.yml logs
+          echo "target stack did not become healthy"; exit 1
+
+      # `live_model` tests need a real model and are covered by the nightly
+      # failure-injection workflow. Everything else runs here, including the
+      # MCP round-trip, which replays a recorded transcript (ADR-013) and so is
+      # deterministic without a model.
+      - name: Run Tests
+        run: pytest -m "not live_model" -v
+
+      - name: Dump target stack logs on failure
+        if: failure()
+        run: docker compose -f infra/docker-compose.target.yml logs
+
+      - name: Tear down
+        if: always()
+        run: docker compose -f infra/docker-compose.target.yml down -v

@@ -77,8 +77,7 @@ async def main() -> None:
 
         await session.commit()
         print(
-            "\n[CRASH SIMULATION] Committing database state "
-            "and deleting Orchestrator instance..."
+            "\n[CRASH SIMULATION] Committing database state and deleting Orchestrator instance..."
         )
         # Delete orchestrator and close session to simulate complete process death
         del orchestrator
@@ -99,7 +98,9 @@ async def main() -> None:
 
         print("Executing approved write tool fix (restart_container)...")
         write_result = await new_orchestrator.execute_fix(
-            "restart_container", {"container_name": "target_backend-api"}
+            "restart_container",
+            {"container_name": "target_backend-api"},
+            approval_token=token,
         )
         print(f"Fix executed successfully? {write_result.success}")
         print(f"Current State: {new_orchestrator.current_state}")
@@ -147,6 +148,10 @@ async def main() -> None:
             )
 
     await dispose_engine()
+    # dispose_engine() only tears down the module-level engine; disposing the
+    # local handle too releases aiosqlite's non-daemon worker threads, so the
+    # script exits instead of printing SUCCESS and hanging.
+    await engine.dispose()
     print(
         "\n[SUCCESS] Week 3 milestone complete: "
         "incident survived process restart and reached RESOLVED."

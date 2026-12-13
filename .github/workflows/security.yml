@@ -1,0 +1,35 @@
+name: Security Pipeline
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  trivy-scan:
+    name: Trivy Security Scan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Run Trivy Vulnerability Scan (Filesystem)
+        uses: aquasecurity/trivy-action@0.20.0
+        with:
+          scan-type: "fs"
+          ignore-unfixed: true
+          format: "table"
+          severity: "HIGH,CRITICAL"
+
+      - name: Build Docker Image
+        run: |
+          docker build -t warden:latest -f infra/Dockerfile .
+
+      - name: Run Trivy Vulnerability Scan (Docker Image)
+        uses: aquasecurity/trivy-action@0.20.0
+        with:
+          image-ref: "warden:latest"
+          ignore-unfixed: true
+          format: "table"
+          severity: "HIGH,CRITICAL"

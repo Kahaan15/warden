@@ -16,6 +16,7 @@ from app.agents.planner.schemas import (
 from app.db import crud
 from app.orchestrator.orchestrator import Orchestrator
 from app.orchestrator.state_machine import IncidentState
+from app.tools.base import ToolResult
 from app.tools.registry import create_registry
 
 
@@ -26,10 +27,9 @@ def registry() -> object:
 
 
 @pytest.mark.anyio
-async def test_investigate_happy_path(
-    test_session: AsyncSession, registry: object
-) -> None:
+async def test_investigate_happy_path(test_session: AsyncSession, registry: object) -> None:
     from app.tools.registry import ToolRegistry
+
     assert isinstance(registry, ToolRegistry)
 
     orchestrator = Orchestrator(test_session, registry)
@@ -57,9 +57,7 @@ async def test_investigate_happy_path(
             reasoning="Starting triage.",
         ),
     )
-    mock_planner.create_initial_plan = AsyncMock(
-        return_value=(mock_plan_response, [])
-    )
+    mock_planner.create_initial_plan = AsyncMock(return_value=(mock_plan_response, []))
 
     # Second Planner turn: propose fix
     mock_fix_response = PlannerResponse(
@@ -80,13 +78,17 @@ async def test_investigate_happy_path(
     )
     mock_planner.refine = AsyncMock(return_value=(mock_fix_response, []))
 
-    # Mock tool executor behavior in tests
-    mock_run_tool = AsyncMock()
+    # Mock tool executor behavior in tests. The Executor stamps the audit row's
+    # ID onto every result, and the Orchestrator cites it back to the Planner.
+    mock_run_tool = AsyncMock(
+        return_value=ToolResult(success=True, data={"tool_call_id": "tc_1"}, duration_ms=1)
+    )
 
     # Run the investigation loop with patched PlannerAgent constructor
-    with patch(
-        "app.agents.planner.planner.PlannerAgent", return_value=mock_planner
-    ), patch.object(orchestrator, "run_tool", mock_run_tool):
+    with (
+        patch("app.orchestrator.orchestrator.PlannerAgent", return_value=mock_planner),
+        patch.object(orchestrator, "run_tool", mock_run_tool),
+    ):
         final_state = await orchestrator.investigate("my backend crashed")
 
     assert final_state == IncidentState.AWAITING_APPROVAL
@@ -108,6 +110,7 @@ async def test_investigate_escalates_on_low_confidence(
     test_session: AsyncSession, registry: object
 ) -> None:
     from app.tools.registry import ToolRegistry
+
     assert isinstance(registry, ToolRegistry)
 
     orchestrator = Orchestrator(test_session, registry)
@@ -119,13 +122,9 @@ async def test_investigate_escalates_on_low_confidence(
         action="escalate",
         escalation_reason="Plan exhausted with no clear cause.",
     )
-    mock_planner.create_initial_plan = AsyncMock(
-        return_value=(mock_escalate_response, [])
-    )
+    mock_planner.create_initial_plan = AsyncMock(return_value=(mock_escalate_response, []))
 
-    with patch(
-        "app.agents.planner.planner.PlannerAgent", return_value=mock_planner
-    ):
+    with patch("app.orchestrator.orchestrator.PlannerAgent", return_value=mock_planner):
         final_state = await orchestrator.investigate("some vague problem")
 
     assert final_state == IncidentState.ESCALATED

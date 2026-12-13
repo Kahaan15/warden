@@ -46,47 +46,70 @@ def generate_fallback_embedding(text: str) -> list[float]:
 
 
 async def embed_text(text: str, settings: WardenSettings) -> list[float]:
-    """Generate float vector embedding of the input text.
+    """Generate a float vector embedding of the input text.
 
-    Tries OpenAI-compatible embeddings endpoint first, then falls back
-    to deterministic local keyword vector generator.
+    Tries the OpenAI-compatible embeddings endpoint first, then Ollama's native
+    endpoint, then falls back to a deterministic local keyword vector.
+
+    The fallback exists so memory never hard-fails an investigation, but it is a
+    real degradation: it makes retrieval lexical rather than semantic, so two
+    incidents described in different words will not match. It is logged at
+    WARNING for exactly that reason — the audit found it engaging silently on
+    every single call.
+
+    Args:
+        text: Text to embed.
+        settings: Warden settings supplying the embedding model and base URL.
+
+    Returns:
+        The embedding vector.
     """
     if not text.strip():
         return generate_fallback_embedding(text)
 
-    url = settings.llm_base_url.rstrip("/") + "/embeddings"
-    model = settings.llm_model
+    # Strip any provider prefix: the API wants a bare model name.
+    model = (
+        settings.embedding_model.split(":", 1)[-1]
+        if settings.embedding_model.startswith(("ollama:", "openai:"))
+        else settings.embedding_model
+    )
 
+    base = settings.llm_base_url.rstrip("/")
     try:
         async with httpx.AsyncClient(timeout=float(settings.llm_timeout)) as client:
-            # 1. Try OpenAI-compatible /v1/embeddings
-            response = await client.post(
-                url,
-                json={"input": text, "model": model},
-            )
+            # 1. OpenAI-compatible /v1/embeddings
+            response = await client.post(f"{base}/embeddings", json={"input": text, "model": model})
             if response.status_code == 200:
-                data = response.json()
-                emb = data.get("data", [{}])[0].get("embedding")
+                emb = response.json().get("data", [{}])[0].get("embedding")
                 if emb and isinstance(emb, list):
                     return [float(x) for x in emb]
 
-            # 2. Try native Ollama /api/embeddings endpoint (using parent base url)
-            ollama_base = settings.llm_base_url.replace("/v1", "").rstrip("/")
-            ollama_url = f"{ollama_base}/api/embeddings"
+            # 2. Ollama's native endpoint
+            ollama_base = base.replace("/v1", "").rstrip("/")
             response = await client.post(
-                ollama_url,
-                json={"prompt": text, "model": model},
+                f"{ollama_base}/api/embeddings", json={"prompt": text, "model": model}
             )
             if response.status_code == 200:
-                data = response.json()
-                emb = data.get("embedding")
+                emb = response.json().get("embedding")
                 if emb and isinstance(emb, list):
                     return [float(x) for x in emb]
 
+            logger.warning(
+                "memory.embedding_unavailable",
+                model=model,
+                status_code=response.status_code,
+                action="using_lexical_fallback",
+                impact="retrieval is keyword-based, not semantic",
+            )
     except Exception as e:
-        logger.warning("memory.embedding_failed", error=str(e), action="using_fallback")
+        logger.warning(
+            "memory.embedding_failed",
+            model=model,
+            error=str(e),
+            action="using_lexical_fallback",
+            impact="retrieval is keyword-based, not semantic",
+        )
 
-    # 3. Fallback
     return generate_fallback_embedding(text)
 
 
@@ -125,10 +148,18 @@ async def store_incident_memory(
             session=session,
             incident_id=incident_id,
             embedding=emb_bytes,
-            embedding_model=settings.llm_model,
+            # Record the model that actually produced the vector, so a future
+            # change of embedding model is detectable instead of silently
+            # comparing vectors from different spaces.
+            embedding_model=settings.embedding_model,
             summary=summary,
         )
-        logger.info("memory.stored", incident_id=incident_id, model=settings.llm_model)
+        logger.info(
+            "memory.stored",
+            incident_id=incident_id,
+            model=settings.embedding_model,
+            dimensions=len(embedding),
+        )
     except Exception as e:
         logger.error("memory.store_failed", incident_id=incident_id, error=str(e))
 
@@ -146,11 +177,19 @@ async def retrieve_similar_incidents(
         memories = await crud.get_all_memories(session)
 
         scored = []
+        skipped = 0
         for mem in memories:
             if not mem.embedding:
                 continue
             # Unpack float32 bytes
             num_floats = len(mem.embedding) // 4
+            if num_floats != len(query_emb):
+                # Different dimensions means a different embedding space — a
+                # semantic vector against the lexical fallback, or a model
+                # change. Truncating one to fit the other yields a number, but
+                # not a similarity, so these are skipped rather than scored.
+                skipped += 1
+                continue
             mem_emb = list(struct.unpack(f"{num_floats}f", mem.embedding))
 
             score = cosine_similarity(query_emb, mem_emb)
@@ -165,20 +204,30 @@ async def retrieve_similar_incidents(
                 if report:
                     try:
                         import json
+
                         js = json.loads(report.json_summary)
                         fix_applied = js.get("fix_applied", "unknown")
                     except Exception:
                         pass
 
-                scored.append({
-                    "incident_id": mem.incident_id,
-                    "goal": inc_goal,
-                    "summary": mem.summary,
-                    "fix_applied": fix_applied,
-                    "similarity": score,
-                })
+                scored.append(
+                    {
+                        "incident_id": mem.incident_id,
+                        "goal": inc_goal,
+                        "summary": mem.summary,
+                        "fix_applied": fix_applied,
+                        "similarity": score,
+                    }
+                )
 
-        scored.sort(key=lambda x: x["similarity"], reverse=True)
+        if skipped:
+            logger.warning(
+                "memory.incomparable_embeddings_skipped",
+                skipped=skipped,
+                query_dimensions=len(query_emb),
+            )
+
+        scored.sort(key=lambda x: typing.cast("float", x["similarity"]), reverse=True)
         return scored[:k]
 
     except Exception as e:

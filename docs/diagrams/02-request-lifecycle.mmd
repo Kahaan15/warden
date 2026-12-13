@@ -1,0 +1,49 @@
+sequenceDiagram
+    participant U as User / MCP Client
+    participant O as Orchestrator
+    participant P as Planner
+    participant E as Executor
+    participant TR as Tool Registry
+    participant V as Verifier
+    participant R as Reporter
+    participant DB as SQLite
+
+    U->>O: goal: "my backend is failing"
+    O->>DB: create incident (state=RECEIVED)
+    O->>P: plan_investigation(goal, memory_context)
+    P->>DB: query similar past incidents
+    P-->>O: InvestigationPlan (ordered read-tool calls)
+    O->>DB: state=INVESTIGATING
+    loop until hypothesis confident or plan exhausted
+        O->>E: execute_next_step(plan)
+        E->>TR: validate + run READ tool
+        TR-->>E: tool result
+        E->>DB: log tool call (audit)
+        E-->>O: observation
+        O->>P: refine_hypothesis(observations)
+        P-->>O: updated hypothesis + confidence
+    end
+    O->>DB: state=AWAITING_APPROVAL
+    O-->>U: proposed fix + blast radius + confidence
+    U-->>O: approve (or reject)
+    alt approved
+        O->>DB: state=EXECUTING_FIX
+        O->>E: execute WRITE tool
+        E->>TR: validate approval token + run WRITE tool
+        TR-->>E: result
+        O->>DB: state=VERIFYING
+        O->>V: verify(expected_outcome)
+        V->>TR: run READ tools again
+        V-->>O: pass / fail + evidence
+        alt verification fails
+            O->>DB: state=INVESTIGATING (loop back)
+        else verification passes
+            O->>DB: state=RESOLVED
+            O->>R: generate_report(full trace)
+            R-->>DB: store incident report
+            O-->>U: resolved + report link
+        end
+    else rejected
+        O->>DB: state=CLOSED_NO_ACTION
+        O-->>U: acknowledged, no action taken
+    end

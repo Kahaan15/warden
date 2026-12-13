@@ -56,13 +56,14 @@ async def test_get_container_logs_with_grep() -> None:
 
     mock_docker = MagicMock()
     mock_container = AsyncMock()
-    mock_container.log = AsyncMock(return_value=[
-        "2026-07-03 INFO connection accepted\n",
-        "2026-07-03 ERROR database timeout occurred\n",
-        "2026-07-03 INFO connection closed\n"
-    ])
-    mock_docker.containers.get = AsyncMock(return_value=mock_container
+    mock_container.log = AsyncMock(
+        return_value=[
+            "2026-07-03 INFO connection accepted\n",
+            "2026-07-03 ERROR database timeout occurred\n",
+            "2026-07-03 INFO connection closed\n",
+        ]
     )
+    mock_docker.containers.get = AsyncMock(return_value=mock_container)
     wrapper.client = mock_docker
 
     # Test logs with no grep

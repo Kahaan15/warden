@@ -1,9 +1,11 @@
 import os
 import sys
 import time
+
 import redis
 
 REDIS_HOST = os.getenv("REDIS_HOST", "target_redis")
+
 
 def main():
     print(f"Target worker starting. Connecting to Redis at {REDIS_HOST}...", flush=True)
@@ -30,6 +32,7 @@ def main():
         except Exception as e:
             print(f"Redis connection lost: {e}", file=sys.stderr, flush=True)
             sys.exit(2)
+
 
 if __name__ == "__main__":
     main()

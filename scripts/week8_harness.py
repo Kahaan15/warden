@@ -175,7 +175,8 @@ async def run_scenario_harness(scenario_name: str) -> None:
                 token = approval_rec.token
 
                 await orchestrator.approve(token)
-                assert orchestrator.current_state == IncidentState.EXECUTING_FIX
+                observed: IncidentState | None = orchestrator.current_state
+                assert observed == IncidentState.EXECUTING_FIX
 
                 # Execute fix
                 await orchestrator.execute_fix(
@@ -183,12 +184,14 @@ async def run_scenario_harness(scenario_name: str) -> None:
                     params_dict={"container_name": "target_backend-api"},
                     approval_token=token,
                 )
-                assert orchestrator.current_state == IncidentState.VERIFYING
+                observed = orchestrator.current_state
+                assert observed == IncidentState.VERIFYING
 
                 # Verify
                 passed, _, _ = await orchestrator.run_verification_loop()
                 assert passed is True
-                assert orchestrator.current_state == IncidentState.RESOLVED
+                observed = orchestrator.current_state
+                assert observed == IncidentState.RESOLVED
 
                 # Assert report and memory generated successfully
                 report = await crud.get_report(session, inc_id)
@@ -197,6 +200,10 @@ async def run_scenario_harness(scenario_name: str) -> None:
                 print(f"[SUCCESS] Scenario '{scenario_name}' completed successfully.")
 
         await dispose_engine()
+        # dispose_engine() only tears down the module-level engine; disposing
+        # the local handle too releases aiosqlite's non-daemon worker threads,
+        # so the script exits instead of printing SUCCESS and hanging.
+        await engine.dispose()
 
         # Clean database temp file
         if db_path.exists():

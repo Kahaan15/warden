@@ -5,8 +5,13 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from app.agents.reporter.reporter import ReporterAgent
+from app.agents.reporter.reporter import ReporterAgent, ground_citations
+from app.agents.reporter.schemas import ReporterResponse, ReporterSummary
 from app.db.models import Hypothesis, StateTransition, ToolCall
+from app.observability.metrics import WARDEN_UNGROUNDED_CITATIONS_TOTAL
+
+# Drives agent internals directly (TestModel / real fallback paths).
+pytestmark = pytest.mark.uses_agents
 
 
 @pytest.mark.anyio
@@ -93,3 +98,57 @@ async def test_reporter_agent_fallback_report() -> None:
         assert summary.verification_passed is True
         assert "tc_1" in summary.evidence_citations
         assert "tc_2" in summary.evidence_citations
+
+
+def _response(markdown: str, citations: list[str]) -> ReporterResponse:
+    """Build a ReporterResponse carrying the given markdown and citation list."""
+    return ReporterResponse(
+        markdown=markdown,
+        json_summary=ReporterSummary(
+            incident_id="inc_ground",
+            goal="backend failing",
+            final_state="RESOLVED",
+            root_cause="dependency outage",
+            fix_applied="restart_container",
+            verification_passed=True,
+            evidence_citations=citations,
+            duration_ms=1000,
+        ),
+    )
+
+
+def test_ground_citations_strips_invented_ids() -> None:
+    """Citations with no matching tool call are removed from the summary (§8.4)."""
+    out = _response("Root cause confirmed [tc_aaaaaa].", ["tc_aaaaaa", "tc_ffffff"])
+
+    grounded = ground_citations(out, valid_ids={"tc_aaaaaa"}, incident_id="inc_ground")
+
+    assert grounded.json_summary.evidence_citations == ["tc_aaaaaa"]
+
+
+def test_ground_citations_keeps_all_valid_ids() -> None:
+    """A fully grounded report passes through unchanged."""
+    out = _response("Evidence [tc_aaaaaa] and [tc_bbbbbb].", ["tc_aaaaaa", "tc_bbbbbb"])
+
+    grounded = ground_citations(out, valid_ids={"tc_aaaaaa", "tc_bbbbbb"}, incident_id="inc_ground")
+
+    assert grounded.json_summary.evidence_citations == ["tc_aaaaaa", "tc_bbbbbb"]
+
+
+def test_ground_citations_counts_inline_hallucinations() -> None:
+    """Inline markdown citations that match no tool call increment the metric."""
+    before = WARDEN_UNGROUNDED_CITATIONS_TOTAL._value.get()
+    out = _response("Claimed from [tc_dddddd], which never ran.", [])
+
+    ground_citations(out, valid_ids={"tc_aaaaaa"}, incident_id="inc_ground")
+
+    assert WARDEN_UNGROUNDED_CITATIONS_TOTAL._value.get() == before + 1
+
+
+def test_ground_citations_empty_is_noop() -> None:
+    """No citations and no inline references leaves the summary empty, not erroring."""
+    out = _response("No specific evidence was gathered.", [])
+
+    grounded = ground_citations(out, valid_ids=set(), incident_id="inc_ground")
+
+    assert grounded.json_summary.evidence_citations == []

@@ -5,16 +5,17 @@ POST /incidents/{id}/approve (§7.1)
 
 from __future__ import annotations
 
-import json
 import typing
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field
 
+from app.config import get_settings
 from app.db import crud
 from app.db.session import get_session
 from app.orchestrator.orchestrator import Orchestrator
 from app.orchestrator.state_machine import IncidentState
+from app.security.auth import verify_api_token
 
 if typing.TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
@@ -42,12 +43,17 @@ class ApproveIncidentResponse(BaseModel):
     execution_error: str | None = None
     verification_passed: bool | None = None
     verification_evidence: list[str] | None = None
+    investigation_resumed: bool = Field(
+        default=False,
+        description="True when verification failed and a new investigation was started",
+    )
 
 
 @router.post(
     "/incidents/{incident_id}/approve",
     response_model=ApproveIncidentResponse,
     summary="Approve or reject a proposed fix",
+    dependencies=[Depends(verify_api_token)],
 )
 async def approve_incident_fix(
     incident_id: str,
@@ -98,48 +104,31 @@ async def approve_incident_fix(
             decision="rejected",
         )
 
-    # Otherwise decision == "approve"
+    # Otherwise decision == "approve". The fix and its audit record are
+    # committed before verification begins, so a verifier failure escalates the
+    # incident instead of erasing the record of an action that already ran.
     try:
-        # 1. Approve & validate token
-        await orchestrator.approve(payload.approval_token)
-
-        # 2. Extract proposed tool and parameters
-        tool_name = approval_rec.tool_name
-        params_dict = json.loads(approval_rec.params_json)
-
-        # 3. Execute the fix (transitions to VERIFYING)
-        result = await orchestrator.execute_fix(
-            tool_name=tool_name,
-            params_dict=params_dict,
-            approval_token=payload.approval_token,
-        )
-
-        verification_passed = None
-        verification_evidence = None
-
-        if result.success:
-            passed, evidence, _explanation = await orchestrator.run_verification_loop()
-            verification_passed = passed
-            verification_evidence = evidence
-
-        state_val = (
-            orchestrator.current_state.value
-            if orchestrator.current_state
-            else IncidentState.VERIFYING.value
-        )
-
-        return ApproveIncidentResponse(
-            incident_id=incident_id,
-            state=state_val,
-            decision="approved",
-            tool_executed=tool_name,
-            execution_success=result.success,
-            execution_error=result.error,
-            verification_passed=verification_passed,
-            verification_evidence=verification_evidence,
-        )
+        outcome = await orchestrator.approve_and_execute(payload.approval_token)
     except ValueError as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(e),
         ) from e
+
+    # A failed verification loops back to INVESTIGATING (§12.1). Something has to
+    # drive that next investigation, and it must not hold this request open.
+    resumed = False
+    if outcome.state == IncidentState.INVESTIGATING and get_settings().auto_investigate:
+        resumed = await request.app.state.runner.resume_incident(incident_id)
+
+    return ApproveIncidentResponse(
+        incident_id=incident_id,
+        state=outcome.state.value,
+        decision="approved",
+        tool_executed=outcome.tool_name,
+        execution_success=outcome.execution_success,
+        execution_error=outcome.execution_error,
+        verification_passed=outcome.verification_passed,
+        verification_evidence=outcome.verification_evidence,
+        investigation_resumed=resumed,
+    )

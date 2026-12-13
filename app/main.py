@@ -20,10 +20,11 @@ from typing import TYPE_CHECKING
 
 from fastapi import FastAPI
 
+from app.api.errors import register_error_handlers
 from app.api.router import api_router
 from app.config import get_settings
 from app.db.models import Base
-from app.db.session import dispose_engine, init_engine
+from app.db.session import dispose_engine, get_session_factory, init_engine
 from app.observability.logging import get_logger, setup_logging
 
 if TYPE_CHECKING:
@@ -36,11 +37,13 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
 
     Startup:
       1. Configure structured logging (§15 — before anything else logs)
-      2. Initialize the async SQLAlchemy engine
-      3. Create database tables if they don't exist (idempotent)
+      2. Initialize the async SQLAlchemy engine and create tables (idempotent)
+      3. Connect to Docker and build the tool registry
+      4. Start the investigation runner and resume interrupted incidents
 
     Shutdown:
-      1. Dispose the database engine
+      1. Cancel in-flight investigations (they resume on the next start)
+      2. Dispose the database engine and close the Docker client
     """
     settings = get_settings()
 
@@ -78,18 +81,28 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
             "warden.docker_failed_to_connect",
             error=str(e),
             base_url=settings.docker_base_url,
-            message="Proceeding in degraded state (expected for offline tests/local dev)."
+            message="Proceeding in degraded state (expected for offline tests/local dev).",
         )
 
     app.state.docker_client = docker_client
     app.state.registry = create_registry(docker_client)
 
-    logger.info("warden.started")
+    # 4. Background investigations (§5.2). Anything a previous process left
+    # mid-investigation is resumed from its last persisted state (§19.2).
+    from app.orchestrator.runner import InvestigationRunner
+
+    runner = InvestigationRunner(get_session_factory(), app.state.registry)
+    app.state.runner = runner
+    if settings.auto_investigate:
+        await runner.resume_interrupted()
+
+    logger.info("warden.started", auto_investigate=settings.auto_investigate)
 
     yield
 
-    # Shutdown
+    # Shutdown — stop investigations before the engine they write to goes away.
     logger.info("warden.shutting_down")
+    await runner.shutdown()
     await dispose_engine()
     try:
         await docker_client.close()
@@ -106,14 +119,18 @@ def create_app() -> FastAPI:
     """
     app = FastAPI(
         title="Warden",
-        description=(
-            "Autonomous AI SRE for Docker infrastructure, "
-            "exposed as an MCP server."
-        ),
+        description=("Autonomous AI SRE for Docker infrastructure, exposed as an MCP server."),
         version="0.1.0",
         lifespan=lifespan,
     )
 
+    # One documented error shape for every failure (§7.4).
+    register_error_handlers(app)
+
     app.include_router(api_router)
+
+    from prometheus_client import make_asgi_app
+
+    app.mount("/metrics", make_asgi_app())
 
     return app

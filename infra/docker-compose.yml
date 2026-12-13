@@ -1,6 +1,61 @@
-version: '3.8'
-
 services:
+  # Privilege-separated Docker API proxy (§14.2).
+  #
+  # Warden previously mounted /var/run/docker.sock read-write, which the Bible
+  # names as the single biggest deliberate risk in the system: socket access is
+  # effectively root on the host. It also did not work — the image correctly runs
+  # as non-root, and the socket is root-owned, so every tool failed with
+  # "permission denied" while /readyz still reported ok.
+  #
+  # This sidecar holds the socket instead. It exposes only the API surface the
+  # tool layer actually uses, so a compromised Warden cannot reach the rest of
+  # the Docker API even if every other control failed.
+  docker-proxy:
+    image: tecnativa/docker-socket-proxy:0.2.0
+    container_name: warden_docker_proxy
+    environment:
+      # Read surface used by the read tools. SYSTEM covers /system/df, which
+      # get_disk_usage needs; without it the disk tool cannot see anything.
+      CONTAINERS: 1
+      IMAGES: 1
+      INFO: 1
+      VERSION: 1
+      SYSTEM: 1
+      # Needed for restart_container / restart_service and docker_prune.
+      #
+      # Residual risk, stated plainly: POST together with CONTAINERS also lets a
+      # client *create* containers, including privileged ones with host mounts.
+      # The proxy narrows the API surface (no exec, volumes, networks, swarm,
+      # secrets, builds…) and Warden's own code only issues the fixed calls
+      # behind its tool registry, but this sidecar alone does not make the
+      # socket non-root-equivalent. Before touching production, replace it with
+      # an ACL that permits only POST /containers/{target_*}/restart.
+      POST: 1
+      # Everything else stays denied by default. Explicit for the reader:
+      EXEC: 0
+      SECRETS: 0
+      CONFIGS: 0
+      SWARM: 0
+      NODES: 0
+      SERVICES: 0
+      TASKS: 0
+      PLUGINS: 0
+      VOLUMES: 0
+      NETWORKS: 0
+      BUILD: 0
+      COMMIT: 0
+      AUTH: 0
+      DISTRIBUTION: 0
+      SESSION: 0
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "2375"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
   warden:
     build:
       context: ..
@@ -9,10 +64,22 @@ services:
     ports:
       - "8000:8000"
     volumes:
-      - /var/run/docker.sock:/var/run/docker.sock:ro  # Read-only for Week 1 (no write tools yet)
-      - warden-data:/app/data                          # SQLite persistence
+      - warden-data:/app/data          # SQLite persistence (the only real state)
     env_file:
       - ../.env
+    environment:
+      # Talk to the proxy, never to the socket directly.
+      WARDEN_DOCKER_SOCKET: http://docker-proxy:2375
+      WARDEN_LLM_BASE_URL: http://host.docker.internal:11434/v1
+      # Inside the container, target services are reached by name. Both Compose
+      # files live in infra/, so Compose gives them one project and one network.
+      WARDEN_HEALTH_ENDPOINTS: '{"target_backend-api": "http://target_backend-api:8080/health"}'
+    depends_on:
+      docker-proxy:
+        condition: service_healthy
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/healthz"]
       interval: 10s
@@ -24,8 +91,26 @@ services:
     container_name: prometheus
     volumes:
       - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
     ports:
       - "9090:9090"
+    restart: unless-stopped
+
+  # Container-level metrics for the target stack, so the "Target Infra Health"
+  # dashboard (§16.2) has a data source and Warden's diagnoses can be
+  # sanity-checked against independent ground truth.
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:v0.49.1
+    container_name: cadvisor
+    privileged: true
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+    ports:
+      - "8081:8080"
+    restart: unless-stopped
 
   grafana:
     image: grafana/grafana:11.1.0
@@ -34,6 +119,18 @@ services:
       - "3000:3000"
     environment:
       - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_USERS_ALLOW_SIGN_UP=false
+    volumes:
+      # Provisioning: without these mounts the dashboard JSON is a file nobody
+      # loads, which is exactly what the audit found.
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    depends_on:
+      - prometheus
+    restart: unless-stopped
 
 volumes:
   warden-data:
+  prometheus-data:
+  grafana-data:

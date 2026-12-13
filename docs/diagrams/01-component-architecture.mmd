@@ -1,0 +1,60 @@
+flowchart TB
+    subgraph Clients
+        MCPClient[MCP Client<br/>Claude Desktop / your own agent]
+        HTTPClient[Direct HTTP client<br/>curl / test harness]
+    end
+
+    subgraph Warden["Warden (API process and MCP stdio process, one shared codebase)"]
+        API[API Layer<br/>FastAPI process]
+        MCPServer[MCP Server<br/>separate stdio process]
+        Orchestrator[Investigation Orchestrator<br/>drives the state machine]
+        Planner[Planner Agent]
+        Executor[Executor]
+        Verifier[Verifier Agent]
+        Reporter[Reporter Agent]
+        ToolRegistry[Tool Registry<br/>allowlist + schemas]
+        Memory[Memory Store]
+    end
+
+    subgraph ToolLayer["Tool Layer (sandboxed)"]
+        ReadTools[Read Tools<br/>logs, metrics, container state]
+        WriteTools[Write Tools<br/>restart, prune, git pull]
+    end
+
+    subgraph Target["Target Infrastructure"]
+        Docker[Docker Engine]
+        Containers[Running Containers]
+        Logs[Container Logs]
+    end
+
+    subgraph ObservabilityStack["Observability"]
+        Prometheus
+        Grafana
+        Structlog[Structured Logs]
+    end
+
+    subgraph Storage
+        SQLite[(SQLite<br/>incidents, audit log, memory)]
+    end
+
+    MCPClient -->|MCP protocol| MCPServer
+    HTTPClient -->|REST| API
+    API --> Orchestrator
+    MCPServer --> Orchestrator
+    Orchestrator --> Planner
+    Orchestrator --> Executor
+    Orchestrator --> Verifier
+    Orchestrator --> Reporter
+    Planner -.reads.-> Memory
+    Executor --> ToolRegistry
+    ToolRegistry --> ReadTools
+    ToolRegistry --> WriteTools
+    ReadTools --> Docker
+    WriteTools -->|requires approval token| Docker
+    Docker --> Containers
+    Docker --> Logs
+    Orchestrator --> SQLite
+    Memory --> SQLite
+    Warden -.exports metrics.-> Prometheus
+    Prometheus --> Grafana
+    Warden -.emits.-> Structlog

@@ -11,10 +11,14 @@ from app.agents.verifier.schemas import (
 from app.agents.verifier.verifier import VerifierAgent
 from app.tools.registry import create_registry
 
+# Drives agent internals directly (TestModel / real fallback paths).
+pytestmark = pytest.mark.uses_agents
+
 
 @pytest.fixture
 def registry() -> object:
     from unittest.mock import MagicMock
+
     mock_docker_client = MagicMock()
     return create_registry(mock_docker_client)
 
@@ -22,6 +26,7 @@ def registry() -> object:
 @pytest.mark.anyio
 async def test_verifier_registry_filtering(registry: object) -> None:
     from app.tools.registry import ToolRegistry
+
     assert isinstance(registry, ToolRegistry)
 
     # Initialize verifier agent
@@ -38,6 +43,7 @@ async def test_verifier_registry_filtering(registry: object) -> None:
 @pytest.mark.anyio
 async def test_start_verification_diagnostics(registry: object) -> None:
     from app.tools.registry import ToolRegistry
+
     assert isinstance(registry, ToolRegistry)
 
     verifier = VerifierAgent(model="test", registry=registry)
@@ -71,6 +77,7 @@ async def test_start_verification_diagnostics(registry: object) -> None:
 @pytest.mark.anyio
 async def test_refine_verification_outcome_success(registry: object) -> None:
     from app.tools.registry import ToolRegistry
+
     assert isinstance(registry, ToolRegistry)
 
     verifier = VerifierAgent(model="test", registry=registry)

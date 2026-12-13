@@ -16,23 +16,16 @@ async def test_list_containers_tool() -> None:
     mock_client.list_containers.return_value = [
         {
             "Name": "/target_backend",
-            "State": {
-                "Status": "running",
-                "Health": {"Status": "healthy"},
-                "RestartCount": 2
-            },
+            "State": {"Status": "running", "Health": {"Status": "healthy"}, "RestartCount": 2},
             "Config": {"Image": "target_backend_img"},
-            "Created": "2026-07-03T12:00:00Z"
+            "Created": "2026-07-03T12:00:00Z",
         },
         {
             "Name": "/target_worker",
-            "State": {
-                "Status": "exited",
-                "RestartCount": 5
-            },
+            "State": {"Status": "exited", "RestartCount": 5},
             "Config": {"Image": "target_worker_img"},
-            "Created": "2026-07-03T12:10:00Z"
-        }
+            "Created": "2026-07-03T12:10:00Z",
+        },
     ]
 
     tool = ListContainersTool(mock_client)
@@ -76,20 +69,15 @@ async def test_get_container_stats_tool() -> None:
         "cpu_stats": {
             "cpu_usage": {"total_usage": 50000000, "percpu_usage": [0, 0]},
             "system_cpu_usage": 100000000,
-            "online_cpus": 2
+            "online_cpus": 2,
         },
-        "precpu_stats": {
-            "cpu_usage": {"total_usage": 40000000},
-            "system_cpu_usage": 80000000
-        },
+        "precpu_stats": {"cpu_usage": {"total_usage": 40000000}, "system_cpu_usage": 80000000},
         "memory_stats": {
             "usage": 200 * 1024 * 1024,
             "limit": 1024 * 1024 * 1024,
-            "stats": {"cache": 50 * 1024 * 1024}
+            "stats": {"cache": 50 * 1024 * 1024},
         },
-        "networks": {
-            "eth0": {"rx_bytes": 1234, "tx_bytes": 5678}
-        }
+        "networks": {"eth0": {"rx_bytes": 1234, "tx_bytes": 5678}},
     }
 
     tool = GetContainerStatsTool(mock_client)
@@ -119,6 +107,7 @@ async def test_check_dependency_health_tool(monkeypatch: pytest.MonkeyPatch) -> 
 
         async def __aenter__(self) -> "MockAsyncClient":
             return self
+
         async def __aexit__(
             self,
             exc_type: typing.Any,
@@ -126,13 +115,16 @@ async def test_check_dependency_health_tool(monkeypatch: pytest.MonkeyPatch) -> 
             exc_tb: typing.Any,
         ) -> None:
             pass
+
         async def get(self, url: str) -> MagicMock:
             return mock_response
 
     monkeypatch.setattr("httpx.AsyncClient", MockAsyncClient)
 
     tool = CheckDependencyHealthTool()
-    res = await tool.run(CheckDependencyHealthInput(url="http://test-url/health"))
+    # Must target an allowlisted dependency: arbitrary hosts are refused (§17.2,
+    # covered by tests/unit/test_health_tool_allowlist.py).
+    res = await tool.run(CheckDependencyHealthInput(url="http://target_backend-api:8080/health"))
 
     assert res.success is True
     assert res.data["reachable"] is True
@@ -145,7 +137,7 @@ async def test_get_recent_deploys_tool() -> None:
     mock_client.inspect_container.return_value = {
         "Image": "sha256:digest123456",
         "Created": "2026-07-03T10:00:00Z",
-        "Config": {"Image": "target_backend_api:latest"}
+        "Config": {"Image": "target_backend_api:latest"},
     }
 
     tool = GetRecentDeploysTool(mock_client)
@@ -161,16 +153,9 @@ async def test_get_recent_deploys_tool() -> None:
 async def test_get_disk_usage_tool() -> None:
     mock_client = AsyncMock()
     mock_client.system_df.return_value = {
-        "Images": [
-            {"Size": 1000, "Containers": 1},
-            {"Size": 2000, "Containers": 0}
-        ],
-        "Containers": [
-            {"SizeRw": 50}
-        ],
-        "Volumes": [
-            {"UsageData": {"Size": 500}}
-        ]
+        "Images": [{"Size": 1000, "Containers": 1}, {"Size": 2000, "Containers": 0}],
+        "Containers": [{"SizeRw": 50}],
+        "Volumes": [{"UsageData": {"Size": 500}}],
     }
 
     tool = GetDiskUsageTool(mock_client)

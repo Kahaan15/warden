@@ -109,7 +109,9 @@ async def test_validate_fails_wrong_params(test_engine: AsyncEngine, setup_incid
     async with AsyncSession(test_engine) as session:
         # Attempt validate on different parameters
         different_params = {"container_name": "target_database"}
-        valid = await approval.validate_and_consume_token(session, token, tool_name, different_params)
+        valid = await approval.validate_and_consume_token(
+            session, token, tool_name, different_params
+        )
         await session.commit()
         assert valid is False
 

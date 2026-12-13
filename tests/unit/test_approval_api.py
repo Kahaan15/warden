@@ -10,7 +10,9 @@ from app.security import approval
 
 
 async def test_approve_incident_success(client: AsyncClient, test_session: AsyncSession) -> None:
-    """POST /incidents/{id}/approve with valid token executes the fix and transitions to VERIFYING."""
+    """POST /incidents/{id}/approve with valid token executes the fix
+    and transitions to VERIFYING.
+    """
     # Seed an incident in AWAITING_APPROVAL state
     incident = Incident(
         id="inc_api_approve",
@@ -31,6 +33,7 @@ async def test_approve_incident_success(client: AsyncClient, test_session: Async
 
     # Store the parameters in the database
     import json
+
     await crud.create_approval(
         session=test_session,
         incident_id="inc_api_approve",
@@ -38,7 +41,7 @@ async def test_approve_incident_success(client: AsyncClient, test_session: Async
         params_hash=params_hash,
         params_json=json.dumps(params),
         token=token,
-        expires_at="2099-07-03T10:15:00Z", # far in the future
+        expires_at="2099-07-03T10:15:00Z",  # far in the future
     )
     await test_session.commit()
 
@@ -48,8 +51,16 @@ async def test_approve_incident_success(client: AsyncClient, test_session: Async
     # Let's see how request.app.state.registry is mockable
     # We can patch DockerClientWrapper.restart_container
     from unittest.mock import patch
-    with patch("app.tools.docker_client.DockerClientWrapper.restart_container", new_callable=AsyncMock) as mock_restart, \
-         patch("app.orchestrator.orchestrator.Orchestrator.run_verification_loop", new_callable=AsyncMock) as mock_verify:
+
+    with (
+        patch(
+            "app.tools.docker_client.DockerClientWrapper.restart_container", new_callable=AsyncMock
+        ) as mock_restart,
+        patch(
+            "app.orchestrator.orchestrator.Orchestrator.run_verification_loop",
+            new_callable=AsyncMock,
+        ) as mock_verify,
+    ):
         mock_restart.return_value = {"status": "restarted", "container_name": "target_backend"}
         mock_verify.return_value = (True, ["Verified successfully"], "Success")
 
@@ -90,6 +101,7 @@ async def test_approve_incident_rejected(client: AsyncClient, test_session: Asyn
     params_hash = approval.compute_params_hash(tool_name, params)
 
     import json
+
     await crud.create_approval(
         session=test_session,
         incident_id="inc_api_reject",
@@ -113,7 +125,9 @@ async def test_approve_incident_rejected(client: AsyncClient, test_session: Asyn
     assert data["decision"] == "rejected"
 
 
-async def test_approve_incident_wrong_state(client: AsyncClient, test_session: AsyncSession) -> None:
+async def test_approve_incident_wrong_state(
+    client: AsyncClient, test_session: AsyncSession
+) -> None:
     """POST /incidents/{id}/approve on non-AWAITING_APPROVAL returns 409 conflict."""
     incident = Incident(
         id="inc_api_conflict",
@@ -135,7 +149,9 @@ async def test_approve_incident_wrong_state(client: AsyncClient, test_session: A
     assert "not AWAITING_APPROVAL" in response.json()["detail"]
 
 
-async def test_approve_incident_invalid_token(client: AsyncClient, test_session: AsyncSession) -> None:
+async def test_approve_incident_invalid_token(
+    client: AsyncClient, test_session: AsyncSession
+) -> None:
     """POST /incidents/{id}/approve with wrong token returns 400."""
     incident = Incident(
         id="inc_api_invalid_token",

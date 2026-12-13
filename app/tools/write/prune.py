@@ -11,12 +11,16 @@ class DockerPruneInput(BaseModel):
 
 
 class DockerPruneTool(BaseTool):
-    """Reclaims disk space by pruning Docker resources (stub for Week 2)."""
+    """Reclaim disk space from stopped managed containers and dangling images."""
 
     spec = ToolSpec(
         name="docker_prune",
         kind=ToolKind.WRITE,
-        description="Reclaim unused disk space by pruning containers and volumes.",
+        description=(
+            "Reclaim disk space by removing stopped containers in the managed namespace "
+            "and dangling (untagged, unused) images. Never touches volumes, running "
+            "containers, or containers outside the managed prefix."
+        ),
         input_schema=DockerPruneInput,
         requires_approval=True,
     )

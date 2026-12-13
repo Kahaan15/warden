@@ -10,9 +10,12 @@ import typing
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field
 
+from app.api.idempotency import idempotency_key, recall, remember
+from app.config import get_settings
 from app.db import crud
 from app.db.session import get_session
 from app.orchestrator.orchestrator import Orchestrator
+from app.security.auth import verify_api_token
 
 if typing.TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
@@ -100,13 +103,25 @@ class IncidentDetailResponse(IncidentResponse):
     response_model=IncidentResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Start an SRE investigation",
+    dependencies=[Depends(verify_api_token)],
 )
 async def create_incident(
     payload: CreateIncidentRequest,
     request: Request,
     session: AsyncSession = Depends(get_session),
+    idem_key: str | None = Depends(idempotency_key),
 ) -> IncidentResponse:
-    """Create a new incident, starting the SRE investigation in RECEIVED state."""
+    """Create an incident and start investigating it in the background.
+
+    Returns at once in RECEIVED state; the investigation proceeds without the
+    caller waiting. Honours ``Idempotency-Key``: agent clients retry, and a retry
+    must not open a second investigation into the same problem (§7.4).
+    """
+    if idem_key is not None:
+        cached = recall(idem_key)
+        if cached is not None:
+            return IncidentResponse.model_validate(cached[1])
+
     registry = request.app.state.registry
     orchestrator = Orchestrator(session, registry)
 
@@ -122,7 +137,7 @@ async def create_incident(
             detail="Failed to retrieve created incident.",
         )
 
-    return IncidentResponse(
+    response = IncidentResponse(
         incident_id=incident.id,
         state=incident.state,
         goal=incident.goal,
@@ -130,6 +145,19 @@ async def create_incident(
         updated_at=incident.updated_at,
         resolved_at=incident.resolved_at,
     )
+
+    # Commit before handing off: the investigation runs in its own session and
+    # must be able to see the incident it was given.
+    await session.commit()
+
+    # Investigations take minutes, so they run in the background (§5.2). The
+    # response carries the ID; progress is visible through GET and the stream.
+    if get_settings().auto_investigate:
+        request.app.state.runner.start(incident.id, payload.goal, payload.context)
+
+    if idem_key is not None:
+        remember(idem_key, status.HTTP_201_CREATED, response.model_dump())
+    return response
 
 
 @router.get(
@@ -290,6 +318,7 @@ async def get_incident_report(
         )
 
     import json
+
     try:
         summary_dict = json.loads(report.json_summary)
     except Exception:

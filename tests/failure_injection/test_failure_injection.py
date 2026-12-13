@@ -1,4 +1,18 @@
-"""Integration tests for SRE repeatable failure injection scenarios (§18, Week 8)."""
+"""Failure-injection *mechanics* tests (§18, Week 8).
+
+What this file verifies: that each scenario injects cleanly, that the incident
+lifecycle runs end to end over the resulting infrastructure state, that the
+approval gate and audit trail behave, and that cleanup restores the stack.
+
+What it deliberately does NOT verify: whether Warden diagnosed the fault. The
+agents here are mocked, and a mocked hypothesis proves nothing about
+diagnosis — an earlier version of this file asserted that
+``scenario.expected_root_cause`` appeared in a report whose root cause had been
+set to that same constant, which is a tautology.
+
+Diagnosis quality is measured in ``test_diagnosis_quality.py``, against a live
+model, by embedding similarity — the assertion §18.3 actually specified.
+"""
 
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -21,10 +35,13 @@ from tests.failure_injection.scenarios import get_scenario, is_docker_available
     "scenario_name",
     ["oom_kill", "dependency_outage", "bad_deploy", "disk_pressure", "slow_death"],
 )
-async def test_failure_scenarios_integration(
-    scenario_name: str, test_engine: AsyncEngine
-) -> None:
-    """Run failure injection scenarios, letting Warden resolve them, and clean up."""
+async def test_failure_scenario_mechanics(scenario_name: str, test_engine: AsyncEngine) -> None:
+    """Inject, drive the full lifecycle with mocked agents, and restore the stack.
+
+    Asserts plumbing only: state transitions, approval gate, report and memory
+    persistence, and clean teardown. See the module docstring for why this makes
+    no claim about diagnosis.
+    """
     scenario = get_scenario(scenario_name)
 
     # 1. Inject failure
@@ -93,7 +110,12 @@ async def test_failure_scenarios_integration(
                 base_url=settings.docker_base_url,
                 managed_prefix="target_",
             )
-            if not is_docker_available():
+            if is_docker_available():
+                # Against a real daemon the approved fix must really run. An
+                # earlier version never connected, so every restart failed and
+                # the incident "resolved" only because the Verifier is mocked.
+                await docker_client.connect()
+            else:
                 docker_client.client = mock_docker
 
             registry = create_registry(docker_client)
@@ -174,28 +196,38 @@ async def test_failure_scenarios_integration(
                 token = approval_rec.token
 
                 await orchestrator.approve(token)
-                assert orchestrator.current_state == IncidentState.EXECUTING_FIX
+                observed: IncidentState | None = orchestrator.current_state
+                assert observed == IncidentState.EXECUTING_FIX
 
-                # Execute fix
-                await orchestrator.execute_fix(
+                # Execute fix — and prove it actually executed.
+                fix_result = await orchestrator.execute_fix(
                     tool_name="restart_container",
                     params_dict={"container_name": "target_backend-api"},
                     approval_token=token,
                 )
-                assert orchestrator.current_state == IncidentState.VERIFYING
+                assert fix_result.success, f"approved fix did not run: {fix_result.error}"
+                observed = orchestrator.current_state
+                assert observed == IncidentState.VERIFYING
 
                 # Verify
                 passed, _, _ = await orchestrator.run_verification_loop()
                 assert passed is True
-                assert orchestrator.current_state == IncidentState.RESOLVED
+                observed = orchestrator.current_state
+                assert observed == IncidentState.RESOLVED
 
                 # Assert report and memory generated successfully
                 report = await crud.get_report(session, inc_id)
                 assert report is not None
+                # NOTE: this only confirms the report persisted the mocked
+                # hypothesis verbatim — it is a round-trip check on storage, not
+                # a diagnosis check. Real diagnosis is measured in
+                # test_diagnosis_quality.py.
                 assert scenario.expected_root_cause in report.json_summary
 
                 memories = await crud.get_all_memories(session)
                 assert len(memories) >= 1
+
+            await docker_client.close()
 
     finally:
         # 3. Clean/restore target stack

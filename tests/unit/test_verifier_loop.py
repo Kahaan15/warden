@@ -115,11 +115,9 @@ async def test_verification_success_resolves(
             ),
         )
 
-        with patch("app.agents.verifier.verifier.VerifierAgent") as MockAgent:
+        with patch("app.orchestrator.orchestrator.VerifierAgent") as MockAgent:
             mock_agent_instance = MagicMock()
-            mock_agent_instance.start_verification = AsyncMock(
-                return_value=(mock_response, [])
-            )
+            mock_agent_instance.start_verification = AsyncMock(return_value=(mock_response, []))
             MockAgent.return_value = mock_agent_instance
 
             passed, evidence, _explanation = await orchestrator.run_verification_loop()
@@ -153,11 +151,9 @@ async def test_verification_failure_loops_back(
             ),
         )
 
-        with patch("app.agents.verifier.verifier.VerifierAgent") as MockAgent:
+        with patch("app.orchestrator.orchestrator.VerifierAgent") as MockAgent:
             mock_agent_instance = MagicMock()
-            mock_agent_instance.start_verification = AsyncMock(
-                return_value=(mock_response, [])
-            )
+            mock_agent_instance.start_verification = AsyncMock(return_value=(mock_response, []))
             MockAgent.return_value = mock_agent_instance
 
             passed, _evidence, _explanation = await orchestrator.run_verification_loop()
@@ -194,11 +190,9 @@ async def test_verification_attempts_limit_escalates(
             ),
         )
 
-        with patch("app.agents.verifier.verifier.VerifierAgent") as MockAgent:
+        with patch("app.orchestrator.orchestrator.VerifierAgent") as MockAgent:
             mock_agent_instance = MagicMock()
-            mock_agent_instance.start_verification = AsyncMock(
-                return_value=(mock_response, [])
-            )
+            mock_agent_instance.start_verification = AsyncMock(return_value=(mock_response, []))
             MockAgent.return_value = mock_agent_instance
 
             passed, _evidence, _explanation = await orchestrator.run_verification_loop()

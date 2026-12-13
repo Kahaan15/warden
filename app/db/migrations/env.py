@@ -22,11 +22,40 @@ if config.config_file_name is not None:
 target_metadata = Base.metadata
 
 
+def resolve_database_url() -> str:
+    """Return the database URL migrations should target.
+
+    Warden's runtime honours ``WARDEN_DB_PATH``; alembic.ini hardcodes
+    ``./data/warden.db``. Left alone, an operator who moves the database would
+    migrate the wrong file and see no error — the SQLite file is the only real
+    state in the system (§23), so that matters.
+
+    Application settings win; alembic.ini remains the fallback so the CLI still
+    works without the app importable.
+
+    Returns:
+        A synchronous SQLAlchemy URL for the configured database.
+    """
+    configured = config.get_main_option("sqlalchemy.url") or ""
+    try:
+        from app.config import get_settings
+
+        db_path = get_settings().db_path
+    except Exception:
+        return configured
+    return f"sqlite:///{db_path}"
+
+
+# Point every migration at the same database the application uses.
+config.set_main_option("sqlalchemy.url", resolve_database_url())
+
+
 def ensure_db_dir() -> None:
     """Ensure the database directory exists if using SQLite."""
     url = config.get_main_option("sqlalchemy.url")
     if url and "sqlite" in url:
         from pathlib import Path
+
         db_path_str = url.split(":///")[1] if ":///" in url else None
         if db_path_str:
             Path(db_path_str).parent.mkdir(parents=True, exist_ok=True)
@@ -58,9 +87,7 @@ def run_migrations_online() -> None:
         prefix="sqlalchemy.",
         poolclass=pool.NullPool,
         # Override async URL to sync for Alembic
-        url=config.get_main_option("sqlalchemy.url", "").replace(
-            "sqlite+aiosqlite", "sqlite"
-        ),
+        url=config.get_main_option("sqlalchemy.url", "").replace("sqlite+aiosqlite", "sqlite"),
     )
 
     with connectable.connect() as connection:

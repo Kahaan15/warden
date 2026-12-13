@@ -7,15 +7,18 @@ a structured postmortem report.
 from __future__ import annotations
 
 import json
+import re
 import typing
 
 from pydantic_ai import Agent
 from pydantic_ai.settings import ModelSettings
 
-from app.agents.planner.planner import create_model
-from app.agents.reporter.prompts import REPORTER_SYSTEM_PROMPT
+from app.agents.planner.planner import create_model, structured_output
+from app.agents.planner.prompts import neutralize_boundary
+from app.agents.reporter.prompts import REPORTER_SYSTEM_PROMPT, REPORTER_TRACE_TEMPLATE
 from app.agents.reporter.schemas import ReporterResponse, ReporterSummary
 from app.observability.logging import get_logger
+from app.observability.metrics import WARDEN_UNGROUNDED_CITATIONS_TOTAL
 
 if typing.TYPE_CHECKING:
     from pydantic_ai.models import Model
@@ -23,6 +26,55 @@ if typing.TYPE_CHECKING:
     from app.db.models import Hypothesis, StateTransition, ToolCall
 
 logger = get_logger(__name__)
+
+
+CITATION_RE = re.compile(r"\btc_[0-9a-f]{6}\b")
+
+
+def ground_citations(
+    output: ReporterResponse,
+    valid_ids: set[str],
+    incident_id: str,
+) -> ReporterResponse:
+    """Strip evidence citations that reference no stored tool call (§1.3.4, §8.4).
+
+    The Reporter's system prompt forbids citing an ID that is not in the trace,
+    but a prompt is not an enforcement mechanism — small models invent
+    plausible-looking IDs. Design Principle #4 requires every claim to be
+    traceable to a real tool call, so invented IDs are removed from the
+    structured summary and counted, rather than silently trusted.
+
+    The Markdown body is left intact but any ungrounded inline citation is
+    logged, so the discrepancy is visible in the audit trail instead of
+    disappearing.
+
+    Args:
+        output: The Reporter's structured response.
+        valid_ids: Tool-call IDs that actually exist for this incident.
+        incident_id: Incident under report, for log correlation.
+
+    Returns:
+        The same response with ``evidence_citations`` reduced to real IDs.
+    """
+    cited = list(output.json_summary.evidence_citations)
+    grounded = [c for c in cited if c in valid_ids]
+    invented = [c for c in cited if c not in valid_ids]
+
+    inline = set(CITATION_RE.findall(output.markdown or ""))
+    inline_invented = sorted(inline - valid_ids)
+
+    if invented or inline_invented:
+        WARDEN_UNGROUNDED_CITATIONS_TOTAL.inc(len(invented) + len(inline_invented))
+        logger.warning(
+            "reporter.ungrounded_citations",
+            incident_id=incident_id,
+            invented_summary_citations=invented,
+            invented_inline_citations=inline_invented,
+            valid_tool_call_ids=sorted(valid_ids),
+        )
+
+    output.json_summary.evidence_citations = grounded
+    return output
 
 
 class ReporterAgent:
@@ -46,7 +98,7 @@ class ReporterAgent:
 
         self.agent = Agent(
             model=model_instance,
-            output_type=ReporterResponse,
+            output_type=structured_output(ReporterResponse, model),
             system_prompt=REPORTER_SYSTEM_PROMPT,
             retries=2,
             model_settings=model_settings,
@@ -119,16 +171,33 @@ class ReporterAgent:
         duration_sec = duration_ms / 1000.0
         duration_desc = f"{duration_sec:.1f} seconds ({duration_ms} ms)"
 
-        prompt = REPORTER_SYSTEM_PROMPT.format(
-            goal=goal,
+        prompt = REPORTER_TRACE_TEMPLATE.format(
+            goal=neutralize_boundary(goal, "incident_trace"),
             incident_id=incident_id,
             final_state=final_state,
             duration=duration_desc,
-            trace_logs=trace_logs,
+            trace_logs=neutralize_boundary(trace_logs, "incident_trace"),
         )
 
         try:
             result = await self.agent.run(prompt)
+
+            # Record token usage in Prometheus
+            if hasattr(result, "usage") and result.usage:
+                input_tokens = getattr(result.usage, "input_tokens", 0)
+                output_tokens = getattr(result.usage, "output_tokens", 0)
+                if isinstance(input_tokens, (int, float)) and isinstance(
+                    output_tokens, (int, float)
+                ):
+                    from app.observability.metrics import WARDEN_LLM_TOKENS_TOTAL
+
+                    WARDEN_LLM_TOKENS_TOTAL.labels(agent="reporter", direction="in").inc(
+                        input_tokens
+                    )
+                    WARDEN_LLM_TOKENS_TOTAL.labels(agent="reporter", direction="out").inc(
+                        output_tokens
+                    )
+
             output = result.output
 
             # Add fallback overrides if LLM misses incident_id/goal
@@ -137,7 +206,18 @@ class ReporterAgent:
             output.json_summary.final_state = final_state
             output.json_summary.duration_ms = duration_ms
 
-            logger.info("reporter.report_generated", incident_id=incident_id)
+            # Enforce Design Principle #4: no claim without a real tool call
+            output = ground_citations(
+                output,
+                valid_ids={tc.id for tc in tool_calls},
+                incident_id=incident_id,
+            )
+
+            logger.info(
+                "reporter.report_generated",
+                incident_id=incident_id,
+                citations=len(output.json_summary.evidence_citations),
+            )
             return output
         except Exception as e:
             logger.error("reporter.report_failed", incident_id=incident_id, error=str(e))

@@ -1,6 +1,8 @@
 """Integration tests for Warden Model Context Protocol (MCP) server tools (§9, Week 9)."""
 
+import asyncio
 import json
+import typing
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -105,15 +107,26 @@ async def test_mcp_server_flow_integration(test_engine: AsyncEngine) -> None:
 
                 inc_id = res_start["incident_id"]
                 assert inc_id is not None
-                assert res_start["requires_approval"] is True
-                assert res_start["approval_token"] is not None
+                # start_investigation is asynchronous by design: a synchronous
+                # call would block an MCP client for the whole investigation.
+                assert res_start["state"] == IncidentState.RECEIVED.value
 
-                token = res_start["approval_token"]
+                # ── Step 2: Poll until a fix awaits approval ──
+                token = None
+                res_status: dict[str, typing.Any] = {}
+                for _ in range(120):
+                    res_status_list = await call_tool(
+                        "get_incident_status", {"incident_id": inc_id}
+                    )
+                    res_status = json.loads(res_status_list[0].text)
+                    token = res_status.get("approval_token")
+                    if token:
+                        break
+                    await asyncio.sleep(0.25)
 
-                # ── Step 2: Get Incident Status (Awaiting Approval) ──
-                args_status = {"incident_id": inc_id}
-                res_status_list = await call_tool("get_incident_status", args_status)
-                res_status = json.loads(res_status_list[0].text)
+                assert token is not None, (
+                    f"no approval token appeared; last state {res_status.get('state')}"
+                )
                 assert res_status["state"] == IncidentState.AWAITING_APPROVAL.value
 
                 # ── Step 3: Approve and Execute Fix ──
@@ -124,11 +137,12 @@ async def test_mcp_server_flow_integration(test_engine: AsyncEngine) -> None:
                 }
                 res_approve_list = await call_tool("approve_action", args_approve)
                 res_approve = json.loads(res_approve_list[0].text)
-                assert res_approve["status"] == "resolved"
                 assert res_approve["verification_passed"] is True
+                assert res_approve["status"] == "resolved"
+                assert res_approve["state"] == IncidentState.RESOLVED.value
 
                 # ── Step 4: Get Incident Status (Resolved) ──
-                res_status_list2 = await call_tool("get_incident_status", args_status)
+                res_status_list2 = await call_tool("get_incident_status", {"incident_id": inc_id})
                 res_status2 = json.loads(res_status_list2[0].text)
                 assert res_status2["state"] == IncidentState.RESOLVED.value
                 assert "Outage report" in res_status2["sre_report"]
