@@ -27,7 +27,10 @@ jobs:
       - name: Install Dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -e ".[dev]"
+          # The exact versions the suite was verified on. Without this, CI picks
+          # up whatever is newest within the pyproject ranges, and a new tool
+          # release (a ruff that formats Markdown, say) fails the build.
+          pip install -e ".[dev]" -c constraints.txt
 
       - name: Check Code Formatting
         run: ruff format --check .
@@ -54,7 +57,10 @@ jobs:
       - name: Install Dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -e ".[dev]"
+          # The exact versions the suite was verified on. Without this, CI picks
+          # up whatever is newest within the pyproject ranges, and a new tool
+          # release (a ruff that formats Markdown, say) fails the build.
+          pip install -e ".[dev]" -c constraints.txt
 
       - name: Start the target stack
         run: docker compose -f infra/docker-compose.target.yml up -d --build

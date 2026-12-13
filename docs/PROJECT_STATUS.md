@@ -2,7 +2,7 @@
 
 **Report date:** 2026-08-22, revised 2026-10-21 after a second audit (§1a)
 **Repository:** `Kahaan15/warden` — branch `main`
-**Assessed against:** `WARDEN_PROJECT_BIBLE.md` v0.1 (1,033 lines, 30 sections, 12-week roadmap)
+**Assessed against:** [`PROJECT_BIBLE.md`](PROJECT_BIBLE.md) v0.1 (1,033 lines, 30 sections, 12-week roadmap)
 **Method:** every claim below was verified by execution on this machine — full test suite, static analysis, live Docker deployment, all eight milestone harnesses, and unmocked investigations against a live model.
 
 ---
@@ -50,7 +50,7 @@ A full read of the repository after the sprint above found that **the static gat
 and unit tests were green, but the paths a user actually touches did not work.**
 This report had said otherwise. The table below records what was wrong, how it was
 established, and what changed. Design rationale is in
-[ADR-015](docs/adr/015-background-runner-and-durable-transaction-boundaries.md).
+[ADR-015](adr/015-background-runner-and-durable-transaction-boundaries.md).
 
 | Defect | How found | Fix |
 |---|---|---|
@@ -197,7 +197,7 @@ All three static gates pass across the whole repository: `ruff format --check .`
 | Failed tool calls discarded their error | Audit trail retains it |
 | `app/mcp/server.py` exempt from mypy | Exemption removed |
 | `tests/e2e/` empty | Holds the MCP replay runner |
-| Duplicate Project Bible | Root copy is canonical; `docs/` holds a pointer |
+| Duplicate Project Bible | One copy, at `docs/PROJECT_BIBLE.md`; the PDF duplicates were removed |
 | `docs/demo_script.md`, `docs/diagrams/` missing | Both written |
 | `session.py` used stdlib logging | structlog, like everything else |
 | Dependencies unbounded | Upper bounds added; `constraints.txt` records the verified closure |

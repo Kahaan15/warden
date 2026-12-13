@@ -213,7 +213,7 @@ pytest tests/failure_injection/test_diagnosis_quality.py -m live_model -v   # sl
 
 Those tests can legitimately fail. A scenario the model cannot diagnose is real information about the system, not a broken test.
 
-Milestone harnesses (`scripts/week3_harness.py` … `week10_harness.py`) each demonstrate one roadmap milestone end to end — including `week6_harness.py`, which proves the loop-back edge by making the *first* fix insufficient.
+Milestone harnesses (`scripts/harnesses/week3_harness.py` … `week10_harness.py`) each demonstrate one roadmap milestone end to end — including `week6_harness.py`, which proves the loop-back edge by making the *first* fix insufficient.
 
 ---
 
@@ -283,8 +283,8 @@ Every non-trivial choice is an Architecture Decision Record:
 
 ### In-Depth Documentation
 
-- **[Project Bible](WARDEN_PROJECT_BIBLE.md)** — full design rationale, threat model, schema, roadmap.
-- **[Project Status](PROJECT_STATUS.md)** — hands-on audit of the implementation against the Bible, verified by execution rather than assertion.
+- **[Project Bible](docs/PROJECT_BIBLE.md)** — full design rationale, threat model, schema, roadmap.
+- **[Project Status](docs/PROJECT_STATUS.md)** — hands-on audit of the implementation against the Bible, verified by execution rather than assertion.
 - **[Demo Script](docs/demo_script.md)** — the timed walkthrough.
 - **[Diagrams](docs/diagrams/)** — architecture, sequence and state diagrams.
 

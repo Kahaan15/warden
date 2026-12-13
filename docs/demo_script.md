@@ -158,7 +158,7 @@ dashboards.
 If you want to show the loop-back edge instead of the happy path, run:
 
 ```bash
-python scripts/week6_harness.py
+python scripts/harnesses/week6_harness.py
 ```
 
 That drives a scenario where the *first* fix is insufficient, and the state
@@ -198,7 +198,7 @@ when only one had happened.
 > call `restart_container` directly. The MCP surface exposes capabilities, not
 > raw infrastructure access."
 
-Close on the repo, the Bible, and `PROJECT_STATUS.md`.
+Close on the repo, the Bible, and `docs/PROJECT_STATUS.md`.
 
 ---
 
