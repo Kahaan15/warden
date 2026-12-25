@@ -80,7 +80,7 @@ jobs:
           WARDEN_LLM_MODEL: ollama:${{ github.event.inputs.model || 'qwen2.5:7b' }}
           WARDEN_EMBEDDING_MODEL: nomic-embed-text
           WARDEN_LLM_TIMEOUT: "300"
-        run: pytest tests/failure_injection/test_diagnosis_quality.py -m live_model -v
+        run: pytest tests/failure_injection/test_diagnosis_quality.py -m live_model -v -rP
 
       - name: Dump target stack logs on failure
         if: failure()

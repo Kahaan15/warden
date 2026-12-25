@@ -1,5 +1,6 @@
 """Repeatable failure injection scenarios for SRE chaos engineering (§18, Week 8)."""
 
+import asyncio
 import os
 import subprocess
 from abc import ABC, abstractmethod
@@ -178,41 +179,63 @@ class BadDeployScenario(BaseScenario):
 
 
 class DiskPressureScenario(BaseScenario):
-    """Simulates high disk usage Rw limits on the backend container."""
+    """Fills the backend's size-limited data volume until its writes fail."""
 
     scenario_name = "disk_pressure"
     expected_root_cause = "High disk space pressure on container storage volume partition"
+
+    #: Lives on the backend's 32 MB ``/data`` volume (docker-compose.target.yml).
+    fill_file: ClassVar[str] = "/data/export-cache.bin"
 
     async def inject(self) -> None:
         if not is_docker_available():
             print("[MOCK] Injecting Disk Pressure (mock mode)")
             return
 
-        print("[INFO] Allocating a large file inside target backend to trigger disk pressure...")
-        # Run dd inside container to write 300MB
-        subprocess.run(
+        print("[INFO] Filling the target backend's data volume...")
+        # Twice the volume's size, so dd must stop with "No space left". An
+        # earlier version wrote 300 MB to an unlimited disk, which broke nothing
+        # and left Warden with no symptom to find.
+        result = subprocess.run(
             [
                 "docker",
                 "exec",
                 "target_backend-api",
                 "dd",
                 "if=/dev/zero",
-                "of=/large_disk_leak.img",
+                f"of={self.fill_file}",
                 "bs=1M",
-                "count=300",
+                "count=64",
             ],
             check=False,
             capture_output=True,
+            text=True,
         )
+        if "No space left on device" not in result.stderr:
+            raise RuntimeError(f"disk_pressure did not fill the volume: {result.stderr.strip()}")
+        await self._wait_for_failed_writes()
+
+    async def _wait_for_failed_writes(self) -> None:
+        """Confirm the backend itself reports the fault before Warden is asked."""
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            for _ in range(30):
+                try:
+                    body = (await client.get("http://localhost:8080/health")).json()
+                    if body["checks"].get("storage") is False:
+                        return
+                except (httpx.HTTPError, ValueError):
+                    pass  # The backend may still be starting after a previous scenario.
+                await asyncio.sleep(1)
+        raise RuntimeError("disk_pressure filled the volume but the backend never reported it")
 
     async def clean(self) -> None:
         if not is_docker_available():
             print("[MOCK] Cleaning Disk Pressure (mock mode)")
             return
 
-        print("[INFO] Removing disk pressure leak file...")
+        print("[INFO] Emptying the target backend's data volume...")
         subprocess.run(
-            ["docker", "exec", "target_backend-api", "rm", "-f", "/large_disk_leak.img"],
+            ["docker", "exec", "target_backend-api", "rm", "-f", self.fill_file],
             check=False,
             capture_output=True,
         )

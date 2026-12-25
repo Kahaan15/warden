@@ -159,6 +159,12 @@ async def test_warden_diagnoses_the_injected_fault(
 
     score, text = await _best_similarity(hypotheses, expected)
 
+    # Shown for passing runs too (pytest -rP): similar wording is weak evidence,
+    # so the winning hypothesis should be readable, not just its score.
+    print(f"{scenario_name}: similarity {score:.3f}, final state {state}")
+    print(f"  best : {text}")
+    print(f"  last : {hypotheses[-1].summary}")
+
     assert score >= SIMILARITY_THRESHOLD, (
         f"{scenario_name}: Warden's best hypothesis did not match the injected fault.\n"
         f"  expected : {expected}\n"

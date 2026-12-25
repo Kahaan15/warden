@@ -17,8 +17,9 @@ class GetDiskUsageTool(BaseTool):
         name="get_disk_usage",
         kind=ToolKind.READ,
         description=(
-            "Retrieve host disk space utilization statistics for Docker "
-            "containers, images, and volumes."
+            "Retrieve the disk space used by Docker images, volumes, and each "
+            "managed container's writable layer. Reports sizes only, not free "
+            "space or limits."
         ),
         input_schema=GetDiskUsageInput,
         requires_approval=False,
@@ -39,8 +40,14 @@ class GetDiskUsageTool(BaseTool):
                 images_active += 1
 
         containers_size = 0
+        per_container = []
         for cnt in df_data.get("Containers", []) or []:
-            containers_size += cnt.get("SizeRw", 0)
+            size = cnt.get("SizeRw", 0)
+            containers_size += size
+            name = next(iter(cnt.get("Names") or []), "").lstrip("/")
+            if name and name.startswith(self.docker_client.managed_prefix):
+                per_container.append({"name": name, "writable_bytes": size})
+        per_container.sort(key=lambda entry: entry["writable_bytes"], reverse=True)
 
         volumes_size = 0
         for vol in df_data.get("Volumes", []) or []:
@@ -57,6 +64,7 @@ class GetDiskUsageTool(BaseTool):
             "containers": {
                 "count": len(df_data.get("Containers", []) or []),
                 "total_size_bytes": containers_size,
+                "managed": per_container,
             },
             "volumes": {
                 "count": len(df_data.get("Volumes", []) or []),

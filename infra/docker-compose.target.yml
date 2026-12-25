@@ -10,6 +10,11 @@ services:
       - REDIS_HOST=target_redis
       # Failure-injection switch (tests/failure_injection/scenarios.py).
       - FAULT_MODE=${TARGET_FAULT_MODE:-}
+      - DATA_DIR=/data
+    # Small, size-limited data volume, so the disk-pressure scenario can really
+    # fill it. It counts towards the memory limit below, hence only 32 MB.
+    tmpfs:
+      - /data:size=32m
     depends_on:
       target_postgres:
         condition: service_healthy

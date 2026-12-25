@@ -1,5 +1,7 @@
 import os
+import shutil
 import sys
+import tempfile
 import time
 
 import psycopg2
@@ -27,11 +29,18 @@ POSTGRES_USER = os.getenv("POSTGRES_USER", "target")
 POSTGRES_PASSWORD = os.getenv("POSTGRES_PASSWORD", "target_dev_password")
 POSTGRES_DB = os.getenv("POSTGRES_DB", "targetdb")
 REDIS_HOST = os.getenv("REDIS_HOST", "target_redis")
+DATA_DIR = os.getenv("DATA_DIR", "/data")
+
+
+def check_storage():
+    """Write a small temporary file to the data volume; raises OSError if it is full."""
+    with tempfile.NamedTemporaryFile(dir=DATA_DIR, buffering=0) as probe:
+        probe.write(b"0" * 4096)
 
 
 @app.get("/health")
 def health_check(response: Response):
-    """Checks Postgres and Redis connectivity. Returns 503 if down."""
+    """Checks Postgres, Redis and data-volume writes. Returns 503 if any fail."""
     if FAULT_MODE == "slow_death":
         time.sleep(5)  # Latency degradation, while still answering "healthy"
 
@@ -63,12 +72,26 @@ def health_check(response: Response):
         checks["redis"] = False
         print(f"Redis health check failed: {e}", file=sys.stderr)
 
+    # Check the data volume
+    storage = {"path": DATA_DIR}
+    try:
+        usage = shutil.disk_usage(DATA_DIR)
+        storage.update(used_bytes=usage.used, free_bytes=usage.free, total_bytes=usage.total)
+        check_storage()
+        checks["storage"] = True
+    except OSError as e:
+        checks["storage"] = False
+        print(f"Write to {DATA_DIR} failed: {e}", file=sys.stderr)
+
     all_ok = all(checks.values())
     if not all_ok:
         response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
-        return {"status": "unhealthy", "checks": checks}
 
-    return {"status": "healthy", "checks": checks}
+    return {
+        "status": "healthy" if all_ok else "unhealthy",
+        "checks": checks,
+        "storage": storage,
+    }
 
 
 @app.get("/api/data")

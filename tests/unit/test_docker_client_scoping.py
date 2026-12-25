@@ -111,6 +111,31 @@ async def test_disk_usage_reads_system_df() -> None:
     client._query_json.assert_awaited_once_with("system/df")
 
 
+async def test_disk_usage_names_the_managed_container_that_grew() -> None:
+    """Managed containers are listed largest first; others count only in the total."""
+    client = MagicMock()
+    client._query_json = AsyncMock(
+        return_value={
+            "Containers": [
+                {"Names": ["/target_worker"], "SizeRw": 5},
+                {"Names": ["/target_backend-api"], "SizeRw": 300},
+                {"Names": ["/someone_elses"], "SizeRw": 1000},
+                {"Names": ["/target_redis"]},
+            ],
+        }
+    )
+
+    result = await GetDiskUsageTool(_wrapper_with(client)).run(GetDiskUsageInput())
+
+    assert result.success is True
+    assert result.data["containers"]["total_size_bytes"] == 1305
+    assert result.data["containers"]["managed"] == [
+        {"name": "target_backend-api", "writable_bytes": 300},
+        {"name": "target_worker", "writable_bytes": 5},
+        {"name": "target_redis", "writable_bytes": 0},
+    ]
+
+
 async def test_disk_usage_failure_is_reported_not_zeroed() -> None:
     """A failed disk check must not masquerade as an empty, healthy disk."""
     client = MagicMock()
