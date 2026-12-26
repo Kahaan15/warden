@@ -6,9 +6,10 @@ against these schemas — if the LLM produces invalid output, PydanticAI
 will retry with the validation error fed back into the prompt.
 """
 
+import re
 from typing import Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.tools.names import ReadToolName, WriteToolName
 from app.tools.schemas import validate_tool_params
@@ -37,6 +38,14 @@ class ToolStep(BaseModel):
         return self
 
 
+# "Restarting X will resolve the issue" names an action, not a cause.
+_DESCRIBES_A_FIX = re.compile(
+    r"^\W*(?:restarting|pruning|pulling|redeploying|rolling back)\b"
+    r"|\b(?:will|should|would|could|may|might) (?:likely )?(?:resolve|fix)\b",
+    re.IGNORECASE,
+)
+
+
 class Hypothesis(BaseModel):
     """The Planner's current root-cause hypothesis (§8.1).
 
@@ -46,7 +55,12 @@ class Hypothesis(BaseModel):
     `confidence` to decide when to transition states.
     """
 
-    summary: str = Field(description="One-sentence root-cause hypothesis")
+    summary: str = Field(
+        description=(
+            "One sentence stating what is broken and why, in the concrete terms the tool "
+            "output used. State the cause only, never the fix."
+        )
+    )
     confidence: float = Field(
         ge=0.0, le=1.0, description="Confidence in this hypothesis (0.0 = no idea, 1.0 = certain)"
     )
@@ -59,34 +73,51 @@ class Hypothesis(BaseModel):
         description="List of tool_call_ids or observations that contradict this hypothesis",
     )
 
+    @field_validator("summary")
+    @classmethod
+    def _states_a_cause(cls, value: str) -> str:
+        """Send a summary that describes the remedy back to the model for another try."""
+        if _DESCRIBES_A_FIX.search(value):
+            raise ValueError(
+                "summary must state the root cause (what is broken and why), not the fix; "
+                "put the fix in the proposed_fix fields"
+            )
+        return value
+
 
 class InvestigationPlan(BaseModel):
     """Structured output from the Planner agent (§8.1).
 
     Emitted at the start and after every observation. Contains the
     next steps to take and the running hypothesis.
+
+    Field order matters: models write fields in schema order, so the evidence is
+    weighed before a cause is named, and the cause before the next step.
     """
 
-    next_steps: list[ToolStep] = Field(
-        description="Ordered list of read-tool calls to execute next (1-3 steps)"
+    reasoning: str = Field(
+        description=(
+            "Step-by-step reasoning: what the observations show, and what they rule in or out"
+        )
     )
     hypothesis: Hypothesis = Field(
         description="Current root-cause hypothesis based on all evidence so far"
     )
-    reasoning: str = Field(
-        description=(
-            "Step-by-step reasoning explaining how the observations "
-            "led to this hypothesis and these next steps"
-        )
+    next_steps: list[ToolStep] = Field(
+        description="Ordered list of read-tool calls to execute next (1-3 steps)"
     )
 
 
 class ProposedFix(BaseModel):
     """Emitted when confidence is high enough to propose a write action.
 
-    The Orchestrator uses this to transition to AWAITING_APPROVAL.
+    The Orchestrator uses this to transition to AWAITING_APPROVAL. The hypothesis
+    comes first so the fix follows from the cause, not the other way round.
     """
 
+    hypothesis: Hypothesis = Field(
+        description="The final root cause this fix addresses, not a description of the fix"
+    )
     tool_name: WriteToolName = Field(description="Name of the WRITE tool to execute as the fix")
     params: dict[str, object] = Field(description="Parameters for the write tool")
     blast_radius: str = Field(description="Human-readable description of what this fix affects")
@@ -97,7 +128,6 @@ class ProposedFix(BaseModel):
             "the Verifier will check this claim (§8.3)"
         )
     )
-    hypothesis: Hypothesis = Field(description="The final hypothesis backing this proposed fix")
 
     @model_validator(mode="after")
     def _check_params(self) -> "ProposedFix":

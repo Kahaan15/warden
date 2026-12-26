@@ -120,3 +120,28 @@ def test_param_validation_accepts_all_optional_tools() -> None:
 
     validate_tool_params("list_containers", {})
     validate_tool_params("get_disk_usage", {})
+
+
+@pytest.mark.parametrize(
+    "summary",
+    [
+        # Both from a live run in which the model named the fix as its final diagnosis.
+        "Restarting the 'target_postgres' container will resolve the backend issue.",
+        "Restarting the container will resolve the issue by using the correct codebase.",
+    ],
+)
+def test_hypothesis_must_state_a_cause_not_a_fix(summary: str) -> None:
+    """A remedy is rejected, so the model is asked again for the cause."""
+    with pytest.raises(ValidationError, match="root cause"):
+        Hypothesis(summary=summary, confidence=0.9)
+
+
+def test_hypothesis_may_mention_restarts_as_a_symptom() -> None:
+    """Only describing the remedy is refused."""
+    assert Hypothesis(summary="target_worker keeps restarting: exit code 1", confidence=0.9)
+
+
+def test_cause_is_written_before_the_action() -> None:
+    """Models fill fields in schema order, so the cause must not come last."""
+    assert next(iter(ProposedFix.model_fields)) == "hypothesis"
+    assert list(InvestigationPlan.model_fields) == ["reasoning", "hypothesis", "next_steps"]

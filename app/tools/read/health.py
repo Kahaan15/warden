@@ -90,6 +90,15 @@ def validate_health_check_url(url: str, allowed_hosts: tuple[str, ...]) -> None:
             )
 
 
+def _describe_failure(error: Exception, timeout_seconds: int) -> str:
+    """Explain a failed probe. httpx timeouts have an empty message of their own."""
+    if isinstance(error, httpx.ConnectTimeout):
+        return f"timed out: could not connect within {timeout_seconds}s"
+    if isinstance(error, httpx.TimeoutException):
+        return f"timed out: connected, but no response within {timeout_seconds}s"
+    return f"{type(error).__name__}: {error}"
+
+
 class CheckDependencyHealthInput(BaseModel):
     """Input parameters for check_dependency_health tool."""
 
@@ -138,5 +147,5 @@ class CheckDependencyHealthTool(BaseTool):
                 "reachable": False,
                 "status_code": None,
                 "latency_ms": latency_ms,
-                "error": str(e),
+                "error": _describe_failure(e, params.timeout_seconds),
             }

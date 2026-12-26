@@ -1,6 +1,7 @@
 import typing
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
+import httpx
 import pytest
 
 from app.tools.read.containers import ListContainersInput, ListContainersTool
@@ -16,13 +17,15 @@ async def test_list_containers_tool() -> None:
     mock_client.list_containers.return_value = [
         {
             "Name": "/target_backend",
-            "State": {"Status": "running", "Health": {"Status": "healthy"}, "RestartCount": 2},
+            "State": {"Status": "running", "Health": {"Status": "healthy"}},
+            "RestartCount": 2,
             "Config": {"Image": "target_backend_img"},
             "Created": "2026-07-03T12:00:00Z",
         },
         {
             "Name": "/target_worker",
-            "State": {"Status": "exited", "RestartCount": 5},
+            "State": {"Status": "exited"},
+            "RestartCount": 5,
             "Config": {"Image": "target_worker_img"},
             "Created": "2026-07-03T12:10:00Z",
         },
@@ -122,7 +125,7 @@ async def test_check_dependency_health_tool(monkeypatch: pytest.MonkeyPatch) -> 
     monkeypatch.setattr("httpx.AsyncClient", MockAsyncClient)
 
     tool = CheckDependencyHealthTool()
-    # Must target an allowlisted dependency: arbitrary hosts are refused (§17.2,
+    # Must target an allowlisted dependency: arbitrary hosts are refused (Â§17.2,
     # covered by tests/unit/test_health_tool_allowlist.py).
     res = await tool.run(CheckDependencyHealthInput(url="http://target_backend-api:8080/health"))
 
@@ -170,3 +173,53 @@ async def test_get_disk_usage_tool() -> None:
     assert res.data["volumes"]["count"] == 1
     assert res.data["volumes"]["total_size_bytes"] == 500
     assert res.data["total_docker_bytes"] == 3550
+
+
+async def test_list_containers_shows_why_a_container_is_not_well() -> None:
+    """Exit details and the failed probe's last line reach the Planner; healthy ones stay short."""
+    client = AsyncMock()
+    probe = {"ExitCode": 1, "Output": "Traceback\n  File x\nHTTP Error 503: Service Unavailable\n"}
+    client.list_containers.return_value = [
+        {
+            "Name": "/target_a",
+            "State": {
+                "Status": "exited",
+                "ExitCode": 137,
+                "OOMKilled": True,
+                "FinishedAt": "2026-12-26T08:00:00Z",
+            },
+        },
+        {
+            "Name": "/target_b",
+            "State": {"Status": "running", "Health": {"Status": "unhealthy", "Log": [probe]}},
+        },
+        {
+            "Name": "/target_c",
+            "State": {
+                "Status": "running",
+                "ExitCode": 0,
+                "Health": {"Status": "healthy", "Log": [{"ExitCode": 0, "Output": "ok"}]},
+            },
+        },
+    ]
+
+    a, b, c = (await ListContainersTool(client).run(ListContainersInput())).data["containers"]
+
+    assert (a["exit_code"], a["oom_killed"], a["finished_at"]) == (
+        137,
+        True,
+        "2026-12-26T08:00:00Z",
+    )
+    assert b["last_health_failure"] == "HTTP Error 503: Service Unavailable"
+    assert not {"exit_code", "last_health_failure"} & c.keys()
+
+
+async def test_slow_health_check_says_it_timed_out() -> None:
+    """httpx gives timeouts an empty message, which told the Planner nothing."""
+    with patch("httpx.AsyncClient.get", side_effect=httpx.ReadTimeout("")):
+        result = await CheckDependencyHealthTool().run(
+            CheckDependencyHealthInput(url="http://localhost:8080/health", timeout_seconds=5)
+        )
+
+    assert result.data["reachable"] is False
+    assert result.data["error"] == "timed out: connected, but no response within 5s"

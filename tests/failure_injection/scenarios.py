@@ -45,6 +45,33 @@ def is_docker_available() -> bool:
         return False
 
 
+async def wait_for_state(container: str, template: str, wanted: str, seconds: int = 60) -> None:
+    """Wait until Docker reports the injected fault, so Warden is never sent after nothing.
+
+    Args:
+        container: Container to inspect.
+        template: Go template for ``docker inspect --format``.
+        wanted: The value that shows the fault took effect.
+        seconds: How long to wait before giving up.
+
+    Raises:
+        RuntimeError: If the fault never shows.
+    """
+    seen = ""
+    for _ in range(seconds):
+        result = subprocess.run(
+            ["docker", "inspect", "--format", template, container],
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+        seen = result.stdout.strip()
+        if seen == wanted:
+            return
+        await asyncio.sleep(1)
+    raise RuntimeError(f"fault did not take effect on {container}: wanted {wanted}, got {seen!r}")
+
+
 class BaseScenario(ABC):
     """Abstract base class representing a chaos engineering failure scenario."""
 
@@ -86,7 +113,8 @@ class OomKillScenario(BaseScenario):
                         break
                 except Exception:
                     break
-        print("[INFO] OOM leak loop complete.")
+        await wait_for_state("target_backend-api", "{{.State.OOMKilled}}", "true")
+        print("[INFO] Backend was OOM-killed.")
 
     async def clean(self) -> None:
         if not is_docker_available():
@@ -168,6 +196,7 @@ class BadDeployScenario(BaseScenario):
 
         print("[INFO] Redeploying target backend with a release that crashes on start-up...")
         recreate_backend("bad_deploy")
+        await wait_for_state("target_backend-api", "{{.State.Status}}", "exited")
 
     async def clean(self) -> None:
         if not is_docker_available():
@@ -254,6 +283,7 @@ class SlowDeathScenario(BaseScenario):
 
         print("[INFO] Redeploying target backend with degraded health-check latency...")
         recreate_backend("slow_death")
+        await wait_for_state("target_backend-api", "{{.State.Health.Status}}", "unhealthy")
 
     async def clean(self) -> None:
         if not is_docker_available():
