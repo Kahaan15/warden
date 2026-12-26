@@ -78,8 +78,11 @@ possible failure mode: it erodes trust in timings, and it hides the fact that
 
 4. **Diagnosis is measured against a live model, never a fixture.**
    `tests/failure_injection/test_diagnosis_quality.py` injects each fault,
-   investigates for real, and compares Warden's own hypothesis to the scenario's
-   expected root cause by embedding similarity, as §18.3 specified. These tests
+   investigates for real, and checks that Warden's final hypothesis names the
+   injected fault. §18.3 suggested embedding similarity for this, and the first
+   version used it, but a correct disk diagnosis scored 0.534 against a 0.55 pass
+   mark while unrelated text scores about 0.43. `grading.py` now states each
+   correct answer as an explicit rule, tested offline. These tests
    are marked `live_model` and skip cleanly when Docker or the model endpoint is
    absent, rather than passing vacuously.
 

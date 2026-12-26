@@ -7,9 +7,10 @@ then asserts that same string appears in the report. That is a constant compared
 to itself.
 
 §18.3 asked for something different: inject scenario N, invoke Warden with a
-generic goal, and assert the final hypothesis's root cause matches the
-scenario's ``expected_root_cause`` **by embedding similarity, not exact string
-match**, because root-cause phrasing legitimately varies run to run.
+generic goal, and assert that the *final* hypothesis names the injected fault,
+however it is phrased. §18.3 suggested embedding similarity for that; it could not
+tell right from wrong reliably, so ``grading.py`` states each correct answer as an
+explicit rule instead.
 
 That requires a live model — §19.1 is explicit that failure injection runs
 against a real Ollama instance rather than fixtures, since the whole point is
@@ -33,21 +34,16 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from app.config import get_settings
 from app.db import crud
-from app.memory.retrieval import cosine_similarity, embed_text
 from app.orchestrator.orchestrator import Orchestrator
 from app.tools.docker_client import DockerClientWrapper
 from app.tools.registry import create_registry
+from tests.failure_injection.grading import faults_named, names_fault
 from tests.failure_injection.scenarios import get_scenario, is_docker_available
 
 if typing.TYPE_CHECKING:
     from app.orchestrator.state_machine import IncidentState
 
 pytestmark = [pytest.mark.live_model, pytest.mark.uses_network]
-
-# A correct diagnosis phrased differently should still clear this; an unrelated
-# diagnosis should not. Calibrated against nomic-embed-text, where related
-# incident descriptions score ~0.65 and unrelated ones ~0.43.
-SIMILARITY_THRESHOLD = 0.55
 
 # Investigations are slow on CPU; keep each scenario bounded.
 MAX_STEPS = 6
@@ -115,29 +111,6 @@ async def _run_scenario(
     return state, hypotheses, scenario.expected_root_cause
 
 
-async def _best_similarity(hypotheses: list[typing.Any], expected: str) -> tuple[float, str]:
-    """Score the closest hypothesis against the expected root cause.
-
-    Args:
-        hypotheses: Every hypothesis recorded during the investigation.
-        expected: The scenario's expected root cause.
-
-    Returns:
-        The best similarity score and the hypothesis text that achieved it.
-    """
-    settings = get_settings()
-    expected_vector = await embed_text(expected, settings)
-
-    best_score = 0.0
-    best_text = ""
-    for hypothesis in hypotheses:
-        vector = await embed_text(hypothesis.summary, settings)
-        score = cosine_similarity(expected_vector, vector)
-        if score > best_score:
-            best_score, best_text = score, hypothesis.summary
-    return best_score, best_text
-
-
 @requires_live_stack
 @pytest.mark.anyio
 @pytest.mark.parametrize(
@@ -157,21 +130,20 @@ async def test_warden_diagnoses_the_injected_fault(
 
     assert hypotheses, f"{scenario_name}: investigation recorded no hypothesis at all"
 
-    score, text = await _best_similarity(hypotheses, expected)
-
-    # Shown for passing runs too (pytest -rP): similar wording is weak evidence,
-    # so the winning hypothesis should be readable, not just its score.
-    print(f"{scenario_name}: similarity {score:.3f}, final state {state}")
-    print(f"  best : {text}")
-    print(f"  last : {hypotheses[-1].summary}")
-
-    assert score >= SIMILARITY_THRESHOLD, (
-        f"{scenario_name}: Warden's best hypothesis did not match the injected fault.\n"
-        f"  expected : {expected}\n"
-        f"  best     : {text}\n"
-        f"  similarity: {score:.3f} (threshold {SIMILARITY_THRESHOLD})\n"
-        f"  final state: {state}"
+    # The answer Warden settled on, not its best guess along the way.
+    final = hypotheses[-1].summary
+    details = "\n".join(
+        [
+            f"{scenario_name}: final state {state}",
+            f"  expected : {expected}",
+            f"  final    : {final}",
+            f"  names    : {', '.join(sorted(faults_named(final))) or 'no known fault'}",
+            *(f"  step {i}   : {h.summary}" for i, h in enumerate(hypotheses, 1)),
+        ]
     )
+    print(details)  # shown for passing runs too (pytest -rP)
+
+    assert names_fault(scenario_name, final), f"wrong diagnosis\n{details}"
 
 
 @requires_live_stack

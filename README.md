@@ -205,7 +205,7 @@ The layers are deliberately different in kind:
 
 - **Unit** — pure logic. Two autouse guards make it structurally impossible for a unit test to call a model or open a socket; `tests/unit/test_isolation_guards.py` asserts those guards actually fire.
 - **Integration / E2E** — real orchestrator, real state machine, real persistence, with agent responses **replayed from a recorded transcript** of a genuine run (`tests/fixtures/recordings/`). Deterministic, and it cannot fake a diagnosis because a recording is a transcript, not a decision procedure.
-- **Failure injection** — five chaos scenarios against live Docker. The mechanics run offline; **diagnosis quality runs against a live model** and asserts Warden's own hypothesis matches the injected fault by embedding similarity:
+- **Failure injection** — five chaos scenarios against live Docker. The mechanics run offline; **diagnosis quality runs against a live model** and asserts that Warden's final hypothesis names the injected fault:
 
 ```bash
 pytest tests/failure_injection/test_diagnosis_quality.py -m live_model -v   # slow, needs Ollama

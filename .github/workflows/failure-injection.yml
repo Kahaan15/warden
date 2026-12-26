@@ -73,8 +73,8 @@ jobs:
 
       # This job is allowed to fail loudly. A scenario the model cannot diagnose
       # is information about the system, not a broken test — the failure message
-      # reports the expected root cause, Warden's best hypothesis, and the
-      # similarity score between them.
+      # reports the expected root cause, Warden's final hypothesis, and every
+      # step that led to it.
       - name: Evaluate diagnosis quality
         env:
           WARDEN_LLM_MODEL: ollama:${{ github.event.inputs.model || 'qwen2.5:7b' }}

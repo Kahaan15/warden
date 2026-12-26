@@ -50,8 +50,8 @@ class BaseScenario(ABC):
 
     #: Identifier used to select the scenario.
     scenario_name: ClassVar[str]
-    #: The root cause Warden is expected to identify, compared by embedding
-    #: similarity rather than string equality (§18.3).
+    #: The root cause Warden is expected to identify. ``grading.py`` holds the
+    #: rule that decides whether a diagnosis names it.
     expected_root_cause: ClassVar[str]
 
     @abstractmethod

@@ -17,7 +17,7 @@ That gap is now closed, and the defects the audit surfaced have been fixed rathe
 
 **The safety model is now structural.** The audit found write tools executable with no token by three separate routes, including the exact path a Planner-emitted step travels. All are closed at two independent layers, and pinned by ten tests.
 
-**The test suite is honest.** The 231-line rule engine that encoded the answers to all five chaos scenarios is deleted from `app/`. In its place: a real record/replay layer for determinism, and a live-model suite that measures diagnosis by embedding similarity — an assertion that can actually fail.
+**The test suite is honest.** The 231-line rule engine that encoded the answers to all five chaos scenarios is deleted from `app/`. In its place: a real record/replay layer for determinism, and a live-model suite that measures diagnosis against explicit rules — an assertion that can actually fail.
 
 Along the way, executing the system surfaced defects no amount of reading would have found — most seriously an **unbounded busy-loop** that spun at full CPU producing no output, no tool calls and no model calls, triggered by a structurally valid but unusable agent response.
 
@@ -152,7 +152,7 @@ The old assertion set the mock's hypothesis *to* `scenario.expected_root_cause`,
 Now split honestly:
 
 - `test_failure_injection.py` — renamed to `test_failure_scenario_mechanics`, documents that it tests plumbing and makes no diagnosis claim.
-- `test_diagnosis_quality.py` — **new**, live model, compares Warden's own hypothesis to the injected fault by embedding similarity, exactly as §18.3 specified. These tests can fail, which is the point.
+- `test_diagnosis_quality.py` — **new**, live model, checks that Warden's final hypothesis names the injected fault, using the explicit rules in `grading.py`. (Embedding similarity, suggested in §18.3, rejected a correct disk diagnosis.) These tests can fail, which is the point.
 
 ### S2-3 — The deployment works, and tells the truth
 

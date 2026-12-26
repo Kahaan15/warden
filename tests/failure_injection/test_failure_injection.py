@@ -11,7 +11,7 @@ diagnosis — an earlier version of this file asserted that
 set to that same constant, which is a tautology.
 
 Diagnosis quality is measured in ``test_diagnosis_quality.py``, against a live
-model, by embedding similarity — the assertion §18.3 actually specified.
+model, against the rules in ``grading.py``.
 """
 
 from unittest.mock import AsyncMock, MagicMock, patch
